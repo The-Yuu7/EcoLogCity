@@ -22,4 +22,4 @@ Demostración a los stakeholders de las funcionalidades implementadas:
 - Integrar la tabla de pedidos limpios con el Motor Metaheurístico (Sprint 2).
 - Módulo de despachos e impresión de manifiesto de ruta.
 
-[← Volver al README Principal](../../README.md)
+[← Volver al README Principal](../../../README.md)

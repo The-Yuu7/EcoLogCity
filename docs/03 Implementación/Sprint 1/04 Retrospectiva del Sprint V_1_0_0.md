@@ -31,4 +31,4 @@ Estandarizar el uso de un linter (ESLint) y un formateador (Prettier) en nuestro
 2. Configurar ESLint y Prettier en el repositorio la próxima semana.
 3. Crear y mantener un script automatizado para inyectar datos falsos (seeds) a la base de datos y facilitar las pruebas locales.
 
-[← Volver al README Principal](../../README.md)
+[← Volver al README Principal](../../../README.md)

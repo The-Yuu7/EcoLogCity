@@ -3,7 +3,7 @@
 # EcoLogCity
 ### Plataforma de Optimización de Rutas Sostenibles de Última Milla - Huancayo
 
-[![Estado](https://img.shields.io/badge/Estado-Sprint%204%20Cierre%20%26%20Calidad-2ea44f?style=flat-square)](docs/03%20Implementaci%C3%B3n/Sprint%204/01%20Revisi%C3%B3n%20del%20Sprint%20V_1_0_0.md)
+[![Estado](https://img.shields.io/badge/Estado-Cierre%20Final%20PMV-2ea44f?style=flat-square)](docs/04%20Cierre/06%20Reporte%20Final%20del%20Proyecto%20V_1_0_0.md)
 [![Versión](https://img.shields.io/badge/Versión-v1.0.0--final-blue?style=flat-square)](README.md)
 [![CI](https://github.com/The-Yuu7/EcoLogCity/actions/workflows/ci.yml/badge.svg)](https://github.com/The-Yuu7/EcoLogCity/actions/workflows/ci.yml)
 [![Tests E2E & Unit](https://github.com/The-Yuu7/EcoLogCity/actions/workflows/tests.yml/badge.svg)](https://github.com/The-Yuu7/EcoLogCity/actions/workflows/tests.yml)
@@ -65,7 +65,7 @@ Desarrollar e implementar un PMV web que optimice las rutas de distribución urb
 │  [4] Motor de Optimización  : Rutas automáticas VRPTW / Green VRP.     │
 │  [5] Visor Cartográfico     : Mapa interactivo (Leaflet/OSM Huancayo). │
 │  [6] Dashboard Analítico    : KPIs logísticos y calculadora de CO₂.    │
-│  [7] Re-enrutamiento        : Ajuste dinámico (planificado).           │
+│  [7] Replanificación        : Ajuste automático ante cambios (US-015). │
 └────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -88,28 +88,28 @@ Desarrollar e implementar un PMV web que optimice las rutas de distribución urb
 ```mermaid
 graph TB
     subgraph Frontend [EcoLogCity Cliente - Frontend]
-        UI[React.js Web App]
-        Map[Componente de Mapa Leaflet]
+        UI[Web App HTML5 + Vanilla JS + Tailwind CSS]
+        Map[Visor Cartográfico Leaflet]
         Dash[Dashboard de Sostenibilidad]
     end
 
     subgraph Backend [EcoLogCity Core - Backend API]
-        Controller[Controladores REST]
-        Auth[Filtro de Seguridad JWT]
-        subgraph Engine [Motor de Optimización Metaheurística]
-            VRP[Solucionador VRPTW: Algoritmo Genético / Tabú]
-            ElevFactor[Modelo de Corrección por Altitud - 3,250 msnm]
+        Controller[Controladores REST Express]
+        Auth[Seguridad scrypt + JWT HS256 + Rate Limit]
+        subgraph Engine [Motor de Optimización VRPTW]
+            VRP[Heurística Constructiva VRPTW]
+            ElevFactor[Corrección por Altitud - 3,250 msnm]
             Carbon[Calculador de Huella de CO₂]
         end
     end
 
     subgraph External [Servicios Externos]
-        Waze[Waze CCP / APIs de Tráfico Real]
-        OSM[Servidor de Mapas OpenStreetMap]
+        OSRM[OSRM API - Rutas Viales Reales]
+        OSM[OpenStreetMap / Nominatim Geocoding]
     end
 
     subgraph Database [Capa de Datos]
-        PG[(PostgreSQL + PostGIS)]
+        PG[(PostgreSQL 16 + PostGIS 3.4)]
     end
 
     UI -->|Petición JSON| Controller
@@ -119,9 +119,9 @@ graph TB
     Controller -->|Invocar Optimización| VRP
     VRP -->|Corrección de Esfuerzo en Altura| ElevFactor
     VRP -->|Conversión de Consumo a CO₂| Carbon
-    OSM -->|Carga de Capas Cartográficas| Map
-    Waze -->|Datos de Congestión en Huancayo| VRP
-    Controller -->|Consultas DQL/DML| PG
+    OSM -->|Capas Cartográficas y Geocodificación| Map
+    OSRM -->|Trazado Vial Real + Fallback| Map
+    Controller -->|Consultas SQL Parametrizadas| PG
 ```
 
 ### 5.2. Flujo del Proceso de Optimización de Rutas (VRPTW & Green VRP)
@@ -172,10 +172,8 @@ EcoLogCity/
 │   │   ├── Sprint 2/
 │   │   ├── Sprint 3/              # (Sprint 3) Revisión, Retrospectiva, SonarQube, OWASP, WCAG
 │   │   └── Sprint 4/              # (Sprint 4) Revisión, Retrospectiva, Playwright E2E, Usabilidad SUS
-│   ├── 04 Ejecución/              # Diseños técnicos y especificaciones
-│   ├── 05 Seguimiento y Control/  # Minutas de sprint y métricas QA
-│   ├── 06 Cierre/                 # Informes de entrega de PMV
-│   └── otros/                     # Material técnico de soporte
+│   ├── 04 Cierre/                 # Entregables de cierre híbrido, EVM, tableros y lecciones aprendidas
+│   └── 05 Video proyecto/         # Evidencia audiovisual (.mp4) del proyecto (Pitch + Demo)
 │
 ├── frontend/                      # Aplicación cliente (Web UI)
 │   ├── e2e/                       # Pruebas automatizadas E2E Playwright
@@ -303,22 +301,58 @@ cd ../frontend
 npm test
 ```
 
+### 8.5. Guía de Despliegue (Docker Compose y Render Cloud)
+
+#### Opción A: Contenedores Docker Locales (`docker-compose.yml`)
+```bash
+# Levanta PostgreSQL 16 + PostGIS 3.4 (puerto 5432) y Backend API + Frontend Estático (puerto 8000)
+cp .env.example .env
+docker compose up --build -d
+
+# Verificar estado de salud
+curl http://localhost:8000/api/v1/health
+```
+> El contenedor `db` ejecuta automáticamente los scripts de `database/migrations/` y `database/seeds/`, y `backend/src/server.js` invoca `autoMigrate()` al iniciar (excepto en `NODE_ENV=test`).
+
+#### Opción B: Despliegue en Producción (Render Cloud Free Tier + CI/CD)
+1. **Base de datos PostgreSQL + PostGIS en Render:** Crear una instancia PostgreSQL en Render y habilitar la extensión `postgis` (`CREATE EXTENSION IF NOT EXISTS "postgis";`).
+2. **Web Service en Render:** Conectar el repositorio `The-Yuu7/EcoLogCity` (rama `main`) con:
+   - **Build Command:** `npm --prefix backend install && npm --prefix frontend install && npm --prefix frontend run build:css`
+   - **Start Command:** `node backend/src/server.js`
+   - **Health Check Path:** `/api/v1/health`
+3. **Variables de entorno requeridas en Render:**
+   - `NODE_ENV=production`
+   - `DATABASE_URL` (connection string SSL de PostgreSQL) y `DB_SSL=true`
+   - `JWT_SECRET` (clave secreta robusta aleatoria; obligatorio en producción)
+   - `CORS_ORIGIN` (URL del servicio desplegado)
+4. **Automatización CD (`.github/workflows/deploy-production.yml`):** Registrar el secreto `RENDER_DEPLOY_HOOK_URL` en GitHub (`Settings > Secrets and variables > Actions`). Cada push a `main` o tag `v*` dispara el webhook y verifica HTTP 200 en `https://ecologcity.onrender.com/api`.
+
 ---
 
 ## 9. Navegación de Documentación
 
-Acceso directo a la documentación oficial del repositorio:
+Acceso directo bidireccional a la documentación oficial del repositorio:
+
+### Fase 01: Inicio y Gobernanza
 * [01. Selección del enfoque del proyecto](docs/01%20Inicio/01.%20Selección%20del%20enfoque%20del%20proyecto%20V_1_0_0.md)
-* [02. Acta de constitución](docs/01%20Inicio/02.%20Acta%20de%20constitución%20V_1_0_0.md)
+* [02. Acta de constitución (V_1_0_0)](docs/01%20Inicio/02.%20Acta%20de%20constitución%20V_1_0_0.md) · [**V_1_1_0 (Cierre)**](docs/01%20Inicio/02.%20Acta%20de%20constitución%20V_1_1_0.md)
 * [03. Declaración de la visión](docs/01%20Inicio/03.%20Declaración%20de%20la%20visión%20V_1_0_0.md)
 * [04. Registro de supuestos y restricciones](docs/01%20Inicio/04.%20Registro%20de%20supuestos%20y%20restricciones%20V_1_0_0.md)
 * [05. Registro de interesados](docs/01%20Inicio/05.%20Registro%20de%20interesados%20V_1_0_0.md)
+* [06. Requisitos funcionales (V_1_0_0)](docs/01%20Inicio/06.%20Requisitos%20funcionales%20V_1_0_0.md) · [**V_1_1_0 (Trazabilidad al Cierre)**](docs/01%20Inicio/06.%20Requisitos%20funcionales%20V_1_1_0.md)
+* [07. Requisitos no funcionales](docs/01%20Inicio/07.%20Requisitos%20no%20funcionales%20V_1_0_0.md)
+* [08. Usuarios y perfiles RBAC](docs/01%20Inicio/08.%20Usuarios%20V_1_0_0.md)
+* [09. Reglas de negocio](docs/01%20Inicio/09.%20Reglas%20de%20negocio%20V_1_0_0.md)
+* [10. Stack tecnológico](docs/01%20Inicio/10.%20Stack%20tecnológico%20V_1_0_0.md)
+* [11. Base de datos](docs/01%20Inicio/11.%20Base%20de%20datos%20V_1_0_0.md)
+* [12. Modelo C4](docs/01%20Inicio/12.%20Modelo%20C4%20V_1_0_0.md)
+* [13. Restricciones multidimensionales](docs/01%20Inicio/13.%20Restricciones%20V_1_0_0.md)
 
-## Fase 02: Planificación del Proyecto
-* [01. Transformando a ágil](docs/02%20Planificación/01%20Transformando%20a%20ágil%20V_1_2_0.md)
+### Fase 02: Planificación del Proyecto
+* [01. Transformando a ágil (V_1_2_0)](docs/02%20Planificación/01%20Transformando%20a%20ágil%20V_1_2_0.md)
 * [02. Artefactos Jira](docs/02%20Planificación/02%20Artefactos%20Jira%20V_1_0_0.md)
-* [03. Registro de riesgos](docs/02%20Planificación/03%20Registro%20de%20riesgos%20V_1_0_0.md)
-* [04. Presupuesto del proyecto](docs/02%20Planificación/04%20Presupuesto%20del%20proyecto%20V_1_0_0.md)
+* [03. Registro de riesgos (V_1_0_0)](docs/02%20Planificación/03%20Registro%20de%20riesgos%20V_1_0_0.md) · [**V_1_1_0 (Cierre)**](docs/02%20Planificación/03%20Registro%20de%20riesgos%20V_1_1_0.md)
+* [04. Presupuesto del proyecto (V_1_0_0)](docs/02%20Planificación/04%20Presupuesto%20del%20proyecto%20V_1_0_0.md) · [**V_1_1_0 (Ejecución Real)**](docs/02%20Planificación/04%20Presupuesto%20del%20proyecto%20V_1_1_0.md)
 
 
 ## Fase 03: Implementación (Sprint 1, 2, 3 y 4)
@@ -351,6 +385,18 @@ Acceso directo a la documentación oficial del repositorio:
 ### Reducción del Impacto Ambiental (Green IT) y Estándares
 * [01. Informe de Reducción del Impacto Ambiental](docs/03%20Implementaci%C3%B3n/reduccion%20del%20impacto%20ambiental/01%20Informe%20de%20reduccion%20del%20impacto%20ambiental%20V_1_0_0.md)
 * [02. Estándares de Ingeniería de Software](docs/03%20Implementaci%C3%B3n/reduccion%20del%20impacto%20ambiental/02%20Estandares%20Ingenier%C3%ADa%20de%20software%20V_1_0_0.md)
+
+### Fase 04: Cierre del Proyecto (`docs/04 Cierre`)
+* [01. Reporte de Estado (Status Report)](docs/04%20Cierre/01%20Reporte%20de%20Estado%20V_1_0_0.md)
+* [02. Reporte de Variación (Variance Report)](docs/04%20Cierre/02%20Reporte%20de%20Variación%20V_1_0_0.md)
+* [03. Reporte de Análisis de Valor Ganado - EVM](docs/04%20Cierre/03%20Reporte%20de%20Análisis%20de%20Valor%20Ganado%20-%20EVM%20V_1_0_0.md)
+* [04. Tableros de Control - Híbridos](docs/04%20Cierre/04%20Tableros%20de%20Control%20-%20Híbridos%20V_1_0_0.md)
+* [05. Radiadores de Información](docs/04%20Cierre/05%20Radiadores%20de%20Información%20V_1_0_0.md)
+* [06. Reporte Final del Proyecto](docs/04%20Cierre/06%20Reporte%20Final%20del%20Proyecto%20V_1_0_0.md)
+* [07. Reporte Final de Lecciones Aprendidas](docs/04%20Cierre/07%20Reporte%20Final%20de%20Lecciones%20Aprendidas%20V_1_0_0.md)
+
+### Fase 05: Evidencia Audiovisual (`docs/05 Video proyecto`)
+* [Video de Cierre del Proyecto — Elevator Pitch + Demo Funcional (5:00 min)](docs/05%20Video%20proyecto/EcoLogCity_Video_Cierre.mp4) (`docs/05 Video proyecto/EcoLogCity_Video_Cierre.mp4`)
 
 ---
 <div align="center">
