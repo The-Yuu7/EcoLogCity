@@ -51,9 +51,10 @@ async function handleLogin(req, res) {
         detalles: error.errors.map(e => ({ campo: e.path.join('.'), mensaje: e.message })),
       });
     }
+    console.error('❌ Error inesperado en login:', error.message);
     return res.status(500).json({
       ok: false,
-      error: error.message || 'Error al iniciar sesión',
+      error: 'Error interno al iniciar sesión',
     });
   }
 }

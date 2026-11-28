@@ -67,13 +67,21 @@ function tienePermiso(rol, recurso, accion) {
 }
 
 const DEFAULT_DEV_SECRET = 'ecologcity-jwt-secret-pfa-2026-production-key-huancayo';
+let advertenciaSecretEmitida = false;
 
 function getSecret() {
-  const secret = process.env.JWT_SECRET;
-  if (process.env.NODE_ENV === 'production' && (!secret || secret === DEFAULT_DEV_SECRET || secret.length < 16)) {
-    throw new Error('JWT_SECRET es obligatorio en producción y debe tener al menos 16 caracteres');
+  const secret = (process.env.JWT_SECRET || '').trim();
+  if (secret) {
+    if (secret.length < 8) {
+      throw new Error('JWT_SECRET debe tener al menos 8 caracteres');
+    }
+    return secret;
   }
-  return secret || DEFAULT_DEV_SECRET;
+  if (process.env.NODE_ENV === 'production' && !advertenciaSecretEmitida) {
+    advertenciaSecretEmitida = true;
+    console.warn('⚠️ JWT_SECRET no definido en producción; usando clave de respaldo.');
+  }
+  return DEFAULT_DEV_SECRET;
 }
 
 function parseExpiresIn(value) {

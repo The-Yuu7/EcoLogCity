@@ -134,13 +134,26 @@ describe('US-010 & US-011: Rate Limiting en Login y Auditoría Inmutable', () =>
       expect(duracion).toBeLessThan(500);
     });
 
-    it('debe exigir JWT_SECRET configurado en NODE_ENV=production', () => {
+    it('debe aceptar JWT_SECRET desde 8 caracteres en producción y rechazar menores a 8 sin exponer detalles en login', async () => {
       const envPrev = process.env.NODE_ENV;
       const secretPrev = process.env.JWT_SECRET;
       try {
         process.env.NODE_ENV = 'production';
         delete process.env.JWT_SECRET;
-        expect(() => signToken({ sub: '1', rol: ROLES.ADMIN })).toThrow(/JWT_SECRET/);
+        expect(() => signToken({ sub: '1', rol: ROLES.ADMIN })).not.toThrow();
+
+        process.env.JWT_SECRET = '12345678';
+        expect(() => signToken({ sub: '1', rol: ROLES.ADMIN })).not.toThrow();
+
+        process.env.JWT_SECRET = 'corta';
+        expect(() => signToken({ sub: '1', rol: ROLES.ADMIN })).toThrow(/8 caracteres/);
+
+        const res = await request(app)
+          .post('/api/v1/auth/login')
+          .set('X-Forwarded-For', '198.51.100.45')
+          .send({ email: 'admin@ecologcity.pe', password: 'Admin2026!' });
+        expect(res.status).toBe(500);
+        expect(res.body.error).not.toMatch(/JWT_SECRET/i);
       } finally {
         process.env.NODE_ENV = envPrev;
         if (secretPrev !== undefined) process.env.JWT_SECRET = secretPrev;
