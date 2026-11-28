@@ -98,7 +98,7 @@ async function crearUsuario(datos, solicitante = null, ipOrigen = null) {
  */
 async function actualizarUsuario(id, datos, solicitante, ipOrigen = null) {
   const cambios = ActualizacionSchema.parse(datos);
-  if (solicitante && solicitante.id === id && (cambios.activo === false || (cambios.rol && cambios.rol !== ROLES.ADMIN))) {
+  if (solicitante && solicitante.id === id && (cambios.activo === false || (solicitante.rol === ROLES.ADMIN && cambios.rol && cambios.rol !== ROLES.ADMIN))) {
     const error = new Error('No puede desactivar ni quitar el rol de administrador a su propia cuenta');
     error.status = 400;
     throw error;

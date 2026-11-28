@@ -119,16 +119,20 @@ input:focus, select:focus, textarea:focus { border-color: #242E42 !important; --
 .tarjeta-ruta[aria-expanded="true"] { box-shadow: 0 8px 24px rgba(36, 46, 66, 0.10); }
 #tarjeta-ruta { box-shadow: 0 8px 24px rgba(36, 46, 66, 0.14); }
 
-/* Modales centrados por encima del menú lateral (z-40) */
+/* Modales flotantes centrados por encima del menú lateral (z-40) */
 .modal-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 80;
+  position: fixed !important;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 80 !important;
   background: rgba(26, 34, 50, 0.55);
+  backdrop-filter: blur(2px);
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 1rem;
+  padding: 1.5rem;
   overflow-y: auto;
 }
 .modal-overlay.hidden { display: none !important; }
@@ -137,5 +141,5 @@ input:focus, select:focus, textarea:focus { border-color: #242E42 !important; --
   max-height: 90vh;
   overflow-y: auto;
   margin: auto;
-  box-shadow: 0 16px 40px rgba(26, 34, 50, 0.25);
+  box-shadow: 0 20px 50px rgba(26, 34, 50, 0.28);
 }

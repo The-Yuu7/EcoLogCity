@@ -6,9 +6,9 @@
   <title>EcoLogCity | Plataforma de Logística Sostenible y VRPTW - Huancayo</title>
 
   <!-- Tailwind CSS + sistema de diseño de EcoLogCity -->
-  <link rel="stylesheet" href="tailwind.css" />
-  <link rel="stylesheet" href="theme.css" />
-  <script src="theme.js" defer></script>
+  <link rel="stylesheet" href="tailwind.css?v=20261128" />
+  <link rel="stylesheet" href="theme.css?v=20261128" />
+  <script src="theme.js?v=20261128" defer></script>
 
   <!-- Leaflet CSS & JS -->
   <link rel="preconnect" href="https://unpkg.com" crossorigin />
@@ -743,8 +743,8 @@
   </div>
 
   <!-- Modales de edición CRUD -->
-  <div id="modal-editar-pedido" class="hidden modal-overlay">
-    <form id="form-editar-pedido" class="modal-card bg-white rounded-2xl max-w-lg p-6 space-y-4 text-xs">
+  <div id="modal-editar-pedido" class="hidden modal-overlay fixed inset-0 z-[80] flex items-center justify-center p-4 bg-slate-900/50">
+    <form id="form-editar-pedido" class="modal-card bg-white rounded-2xl max-w-lg w-full p-6 space-y-4 text-xs">
       <div class="flex items-center justify-between border-b border-slate-100 pb-3">
         <h3 class="text-base font-medium text-slate-900">Editar pedido</h3>
         <button type="button" id="btn-cerrar-modal-pedido" class="text-slate-400 hover:text-slate-700">✕</button>
@@ -815,8 +815,8 @@
     </form>
   </div>
 
-  <div id="modal-editar-vehiculo" class="hidden modal-overlay">
-    <form id="form-editar-vehiculo" class="modal-card bg-white rounded-2xl max-w-lg p-6 space-y-4 text-xs">
+  <div id="modal-editar-vehiculo" class="hidden modal-overlay fixed inset-0 z-[80] flex items-center justify-center p-4 bg-slate-900/50">
+    <form id="form-editar-vehiculo" class="modal-card bg-white rounded-2xl max-w-lg w-full p-6 space-y-4 text-xs">
       <div class="flex items-center justify-between border-b border-slate-100 pb-3">
         <h3 class="text-base font-medium text-slate-900">Editar vehículo</h3>
         <button type="button" id="btn-cerrar-modal-vehiculo" class="text-slate-400 hover:text-slate-700">✕</button>
@@ -870,8 +870,8 @@
     </form>
   </div>
 
-  <div id="modal-editar-usuario" class="hidden modal-overlay">
-    <form id="form-editar-usuario" class="modal-card bg-white rounded-2xl max-w-2xl p-6 space-y-4 text-xs">
+  <div id="modal-editar-usuario" class="hidden modal-overlay fixed inset-0 z-[80] flex items-center justify-center p-4 bg-slate-900/50">
+    <form id="form-editar-usuario" class="modal-card bg-white rounded-2xl max-w-2xl w-full p-6 space-y-4 text-xs">
       <div class="flex items-center justify-between border-b border-slate-100 pb-3">
         <div>
           <h3 class="text-base font-medium text-slate-900">Editar usuario y permisos RBAC</h3>
@@ -938,7 +938,7 @@
   </div>
 
   <!-- Frontend Logic Script -->
-  <script src="session.js" defer></script>
-  <script src="app.js" defer></script>
+  <script src="session.js?v=20261128" defer></script>
+  <script src="app.js?v=20261128" defer></script>
 </body>
 </html>

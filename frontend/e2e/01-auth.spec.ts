@@ -144,20 +144,28 @@ test.describe('Autenticación y Control de Acceso RBAC (US-007, US-009, US-014)'
     await expect(page.locator('#modulo-usuarios')).toBeVisible();
     await expect(page.locator('#usuarios-tbody tr').first()).toBeVisible({ timeout: 6000 });
 
-    // Abrir modal de edición del primer usuario con botón Editar
-    await page.locator('#usuarios-tbody button:has-text("Editar")').first().click();
+    // Abrir modal de edición del usuario operador (USUARIO) con botón Editar
+    const filaOperador = page.locator('#usuarios-tbody tr', { hasText: 'usuario@ecologcity.pe' });
+    await filaOperador.locator('button:has-text("Editar")').click();
     const modal = page.locator('#modal-editar-usuario');
     const card = page.locator('#form-editar-usuario');
     await expect(modal).toBeVisible();
+    await expect(page.locator('#eu-permisos-tbody tr')).toHaveCount(8);
     await expect(page.locator('#eu-permisos-tbody input[type="checkbox"]').first()).toBeVisible();
 
-    // Verificar que el modal está centrado y no se sobrepone detrás del menú lateral
+    // Verificar que es un modal flotante centrado en el viewport y no sobrepuesto con el menú lateral
+    const posicion = await modal.evaluate(el => getComputedStyle(el).position);
+    expect(posicion).toBe('fixed');
+
+    const viewport = page.viewportSize()!;
     const boxSidebar = await page.locator('#menu-lateral').boundingBox();
     const boxCard = await card.boundingBox();
     expect(boxSidebar).not.toBeNull();
     expect(boxCard).not.toBeNull();
     if (boxSidebar && boxCard) {
       expect(boxCard.x).toBeGreaterThanOrEqual(boxSidebar.x + boxSidebar.width - 1);
+      const centroCardX = boxCard.x + boxCard.width / 2;
+      expect(Math.abs(centroCardX - viewport.width / 2)).toBeLessThan(60);
     }
 
     await page.click('#btn-cancelar-modal-usuario');
