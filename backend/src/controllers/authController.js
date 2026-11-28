@@ -1,6 +1,6 @@
 const authService = require('../services/authService');
 const auditService = require('../services/auditService');
-const { PERMISOS_POR_ROL, ROLES } = require('../utils/auth');
+const { PERMISOS_POR_ROL, RECURSOS_Y_ACCIONES, tienePermisoUsuario } = require('../utils/auth');
 const { ZodError } = require('zod');
 
 async function handleLogin(req, res) {
@@ -72,7 +72,9 @@ function handlePermisos(req, res) {
     data: {
       rol: req.usuario.rol,
       permisos: req.usuario.permisos,
-      matriz: req.usuario.rol === ROLES.ADMIN ? PERMISOS_POR_ROL : undefined,
+      permisos_personalizados: req.usuario.permisos_personalizados || null,
+      recursos: RECURSOS_Y_ACCIONES,
+      matriz: tienePermisoUsuario(req.usuario, 'usuarios', 'leer') ? PERMISOS_POR_ROL : undefined,
     },
   });
 }

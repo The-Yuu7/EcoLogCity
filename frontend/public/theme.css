@@ -118,3 +118,24 @@ input:focus, select:focus, textarea:focus { border-color: #242E42 !important; --
 .tarjeta-ruta:hover { box-shadow: 0 4px 16px rgba(36, 46, 66, 0.08); }
 .tarjeta-ruta[aria-expanded="true"] { box-shadow: 0 8px 24px rgba(36, 46, 66, 0.10); }
 #tarjeta-ruta { box-shadow: 0 8px 24px rgba(36, 46, 66, 0.14); }
+
+/* Modales centrados por encima del menú lateral (z-40) */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgba(26, 34, 50, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  overflow-y: auto;
+}
+.modal-overlay.hidden { display: none !important; }
+.modal-card {
+  width: 100%;
+  max-height: 90vh;
+  overflow-y: auto;
+  margin: auto;
+  box-shadow: 0 16px 40px rgba(26, 34, 50, 0.25);
+}

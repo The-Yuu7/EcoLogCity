@@ -10,6 +10,7 @@ const SCRIPTS = [
   { tipo: 'migración', archivo: 'migrations/003_indices_green_it.sql' },
   { tipo: 'migración', archivo: 'migrations/004_audit_log.sql' },
   { tipo: 'migración', archivo: 'migrations/005_rbac_roles_permisos.sql' },
+  { tipo: 'migración', archivo: 'migrations/006_permisos_por_usuario.sql' },
   { tipo: 'semilla', archivo: 'seeds/001_seed_pedidos_huancayo.sql' },
   { tipo: 'semilla', archivo: 'seeds/002_seed_usuarios.sql' },
 ];

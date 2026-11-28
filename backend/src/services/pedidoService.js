@@ -2,7 +2,7 @@ const db = require('../config/db');
 const { geocodificarDireccion } = require('./geocodingService');
 const auditService = require('./auditService');
 const { z } = require('zod');
-const { ROLES } = require('../utils/auth');
+const { ROLES, tienePermisoUsuario } = require('../utils/auth');
 
 const ESTADOS_PEDIDO = ['REGISTRADO', 'PLANIFICADO', 'EN_RUTA', 'ENTREGADO', 'CANCELADO'];
 const ESTADOS_CONDUCTOR = ['EN_RUTA', 'ENTREGADO'];
@@ -41,11 +41,14 @@ const PedidoActualizacionSchema = PedidoBaseSchema.partial().extend({
 });
 
 /**
- * Agrega el filtro de propietario cuando el usuario es operador estándar (USUARIO).
- * ADMIN, AUDITOR y CONDUCTOR consultan el directorio general según su nivel CRUD.
+ * Agrega el filtro de propietario cuando el usuario es operador estándar (USUARIO)
+ * sin permisos elevados sobre el directorio general (dashboard o eliminación).
  */
 function filtroPropietario(usuario, params, alias = 'p') {
   if (!usuario || usuario.rol !== ROLES.USUARIO) return '';
+  if (tienePermisoUsuario(usuario, 'dashboard', 'leer') || tienePermisoUsuario(usuario, 'pedidos', 'eliminar')) {
+    return '';
+  }
   params.push(usuario.id);
   return ` AND ${alias}.usuario_id = $${params.length}`;
 }
@@ -249,7 +252,12 @@ async function actualizarPedido(id, datos, usuario = null, ipOrigen = null) {
   const cambios = PedidoActualizacionSchema.parse(datos);
   if (!UUID_REGEX.test(id)) return null;
 
-  if (usuario && usuario.rol === ROLES.CONDUCTOR) {
+  const esConductorSinOverride = usuario
+    && usuario.rol === ROLES.CONDUCTOR
+    && !tienePermisoUsuario(usuario, 'pedidos', 'crear')
+    && !tienePermisoUsuario(usuario, 'pedidos', 'eliminar');
+
+  if (esConductorSinOverride) {
     const camposPermitidos = Object.keys(cambios).every(k => k === 'estado' || k === 'observaciones');
     if (!camposPermitidos || (cambios.estado && !ESTADOS_CONDUCTOR.includes(cambios.estado))) {
       const error = new Error('El rol CONDUCTOR solo puede actualizar el estado de entrega (EN_RUTA o ENTREGADO) y observaciones');

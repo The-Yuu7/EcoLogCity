@@ -1,6 +1,6 @@
 const db = require('../config/db');
 const { z } = require('zod');
-const { ROLES, verifyPassword, signToken, obtenerPermisosDeRol } = require('../utils/auth');
+const { ROLES, verifyPassword, signToken, resolverPermisosUsuario } = require('../utils/auth');
 const { autoMigrate } = require('../scripts/autoMigrate');
 
 const LoginSchema = z.object({
@@ -45,14 +45,23 @@ const AUDITOR_PRUEBA = {
 const CUENTAS_CONTINGENCIA = [ADMIN_PRUEBA, USUARIO_PRUEBA, CONDUCTOR_PRUEBA, AUDITOR_PRUEBA];
 
 function sesionDe(publico) {
+  const permisos = resolverPermisosUsuario(publico.rol, publico.permisos_personalizados);
   return {
-    token: signToken({ sub: publico.id, nombre: publico.nombre, email: publico.email, rol: publico.rol }),
+    token: signToken({
+      sub: publico.id,
+      nombre: publico.nombre,
+      email: publico.email,
+      rol: publico.rol,
+      permisos,
+      permisos_personalizados: publico.permisos_personalizados || null,
+    }),
     usuario: {
       id: publico.id,
       nombre: publico.nombre,
       email: publico.email,
       rol: publico.rol,
-      permisos: obtenerPermisosDeRol(publico.rol),
+      permisos,
+      permisos_personalizados: publico.permisos_personalizados || null,
     },
   };
 }
@@ -69,7 +78,7 @@ async function iniciarSesion(datos) {
 
   try {
     const result = await db.query(
-      'SELECT id, nombre_completo, email, password_hash, rol, activo FROM usuarios WHERE LOWER(email) = LOWER($1)',
+      'SELECT id, nombre_completo, email, password_hash, rol, activo, permisos_personalizados FROM usuarios WHERE LOWER(email) = LOWER($1)',
       [email]
     );
     usuario = result.rows[0];
@@ -80,7 +89,7 @@ async function iniciarSesion(datos) {
       await autoMigrate();
       try {
         const retryResult = await db.query(
-          'SELECT id, nombre_completo, email, password_hash, rol, activo FROM usuarios WHERE LOWER(email) = LOWER($1)',
+          'SELECT id, nombre_completo, email, password_hash, rol, activo, permisos_personalizados FROM usuarios WHERE LOWER(email) = LOWER($1)',
           [email]
         );
         usuario = retryResult.rows[0];
@@ -100,6 +109,7 @@ async function iniciarSesion(datos) {
       nombre: usuario.nombre_completo,
       email: usuario.email,
       rol: usuario.rol,
+      permisos_personalizados: usuario.permisos_personalizados || null,
     });
   }
 

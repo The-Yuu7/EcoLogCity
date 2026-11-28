@@ -213,5 +213,60 @@ describe('US-007 (Ampliado): RBAC Granular (4 Roles) y CRUD Completo', () => {
       expect((await request(app).get('/api/v1/auditoria').set('Authorization', `Bearer ${tokenConductor}`)).status).toBe(403);
       expect((await request(app).get('/api/v1/geocodificar?direccion=Plaza+Constitucion').set('Authorization', `Bearer ${tokenAuditor}`)).status).toBe(403);
     });
+
+    it('permite asignar permisos CRUD personalizados a un usuario normal (USUARIO) y restablecerlos al rol base', async () => {
+      const email = `custom-rbac-${Date.now()}@ecologcity.pe`;
+      const crear = await request(app)
+        .post('/api/v1/usuarios')
+        .set('Authorization', `Bearer ${tokenAdmin}`)
+        .send({
+          nombre_completo: 'Operador con Permisos Custom',
+          email,
+          password: 'Password2026!',
+          rol: ROLES.USUARIO,
+        });
+      expect(crear.status).toBe(201);
+      const userId = crear.body.data.id;
+
+      // Iniciar sesión como este usuario normal -> inicialmente rutas y auditoria devuelven 403
+      const login1 = await request(app)
+        .post('/api/v1/auth/login')
+        .set('X-Forwarded-For', '198.51.100.85')
+        .send({ email, password: 'Password2026!' });
+      const tokenCustom = login1.body.data.token;
+      expect((await request(app).get('/api/v1/rutas').set('Authorization', `Bearer ${tokenCustom}`)).status).toBe(403);
+      expect((await request(app).get('/api/v1/auditoria').set('Authorization', `Bearer ${tokenCustom}`)).status).toBe(403);
+
+      // Admin edita el usuario y le otorga acceso a dashboard, rutas, usuarios y auditoría
+      const otorgar = await request(app)
+        .patch(`/api/v1/usuarios/${userId}`)
+        .set('Authorization', `Bearer ${tokenAdmin}`)
+        .send({
+          permisos_personalizados: {
+            dashboard: ['leer'],
+            rutas: ['leer', 'crear'],
+            usuarios: ['leer'],
+            auditoria: ['leer'],
+          },
+        });
+      expect(otorgar.status).toBe(200);
+      expect(otorgar.body.data.permisos_efectivos.rutas).toEqual(['leer', 'crear']);
+
+      // Sin siquiera volver a iniciar sesión, requireAuth aplica los permisos personalizados
+      expect((await request(app).get('/api/v1/rutas').set('Authorization', `Bearer ${tokenCustom}`)).status).toBe(200);
+      expect((await request(app).get('/api/v1/usuarios').set('Authorization', `Bearer ${tokenCustom}`)).status).toBe(200);
+      expect((await request(app).get('/api/v1/auditoria').set('Authorization', `Bearer ${tokenCustom}`)).status).toBe(200);
+
+      // Admin restablece a permisos base del rol (null)
+      const reset = await request(app)
+        .patch(`/api/v1/usuarios/${userId}`)
+        .set('Authorization', `Bearer ${tokenAdmin}`)
+        .send({ permisos_personalizados: null });
+      expect(reset.status).toBe(200);
+      expect(reset.body.data.permisos_personalizados).toBeNull();
+      expect((await request(app).get('/api/v1/rutas').set('Authorization', `Bearer ${tokenCustom}`)).status).toBe(403);
+
+      await request(app).delete(`/api/v1/usuarios/${userId}`).set('Authorization', `Bearer ${tokenAdmin}`);
+    });
   });
 });

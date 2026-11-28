@@ -56,14 +56,61 @@ const PERMISOS_POR_ROL = {
   },
 };
 
+const RECURSOS_Y_ACCIONES = {
+  dashboard: ['leer'],
+  pedidos: ['leer', 'crear', 'editar', 'eliminar'],
+  vehiculos: ['leer', 'crear', 'editar', 'eliminar'],
+  rutas: ['leer', 'crear'],
+  usuarios: ['leer', 'crear', 'editar', 'eliminar'],
+  auditoria: ['leer'],
+  geocodificacion: ['leer'],
+  perfil: ['leer', 'editar'],
+};
+
+function clonarPermisos(mapa) {
+  const copia = {};
+  for (const recurso of Object.keys(RECURSOS_Y_ACCIONES)) {
+    copia[recurso] = Array.isArray(mapa && mapa[recurso]) ? [...mapa[recurso]] : [];
+  }
+  return copia;
+}
+
+function normalizarPermisosPersonalizados(permisosRaw) {
+  if (!permisosRaw || typeof permisosRaw !== 'object' || Array.isArray(permisosRaw)) {
+    return null;
+  }
+  const limpio = {};
+  for (const [recurso, accionesPermitidas] of Object.entries(RECURSOS_Y_ACCIONES)) {
+    if (Array.isArray(permisosRaw[recurso])) {
+      limpio[recurso] = [...new Set(permisosRaw[recurso].filter(a => accionesPermitidas.includes(a)))];
+    }
+  }
+  return Object.keys(limpio).length > 0 ? limpio : null;
+}
+
 function obtenerPermisosDeRol(rol) {
-  return PERMISOS_POR_ROL[rol] || {};
+  return clonarPermisos(PERMISOS_POR_ROL[rol]);
+}
+
+function resolverPermisosUsuario(rol, permisosPersonalizados = null) {
+  const base = obtenerPermisosDeRol(rol);
+  const custom = normalizarPermisosPersonalizados(permisosPersonalizados);
+  if (!custom) return base;
+  return { ...base, ...custom };
 }
 
 function tienePermiso(rol, recurso, accion) {
   const permisos = PERMISOS_POR_ROL[rol];
   if (!permisos || !Array.isArray(permisos[recurso])) return false;
   return permisos[recurso].includes(accion);
+}
+
+function tienePermisoUsuario(usuario, recurso, accion) {
+  if (!usuario) return false;
+  if (usuario.permisos && Array.isArray(usuario.permisos[recurso])) {
+    return usuario.permisos[recurso].includes(accion);
+  }
+  return tienePermiso(usuario.rol, recurso, accion);
 }
 
 const DEFAULT_DEV_SECRET = 'ecologcity-jwt-secret-pfa-2026-production-key-huancayo';
@@ -159,8 +206,12 @@ module.exports = {
   ROLES,
   LISTA_ROLES,
   PERMISOS_POR_ROL,
+  RECURSOS_Y_ACCIONES,
+  normalizarPermisosPersonalizados,
   obtenerPermisosDeRol,
+  resolverPermisosUsuario,
   tienePermiso,
+  tienePermisoUsuario,
   hashPassword,
   verifyPassword,
   signToken,

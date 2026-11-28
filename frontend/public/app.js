@@ -25,6 +25,7 @@ document.addEventListener('DOMContentLoaded', () => {
   if (!sesion) return;
   aplicarPermisosDeRol(sesion.usuario);
   activarVisoresDeContrasena();
+  sincronizarSesionActual();
 
   initMap();
   cargarEstadisticas();
@@ -94,6 +95,18 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('form-editar-usuario').addEventListener('submit', guardarEdicionUsuario);
   document.getElementById('btn-cerrar-modal-usuario').addEventListener('click', () => cerrarModal('modal-editar-usuario'));
   document.getElementById('btn-cancelar-modal-usuario').addEventListener('click', () => cerrarModal('modal-editar-usuario'));
+  document.getElementById('btn-reset-permisos-rol').addEventListener('click', () => {
+    const rol = document.getElementById('eu-rol').value;
+    pintarCheckboxesPermisosUsuario(PERMISOS_POR_ROL[rol] || {}, rol);
+  });
+  document.getElementById('eu-rol').addEventListener('change', (e) => {
+    const rol = e.target.value;
+    if (!permisosPersonalizadosModificados()) {
+      pintarCheckboxesPermisosUsuario(PERMISOS_POR_ROL[rol] || {}, rol);
+    } else {
+      actualizarIndicadorPermisosUsuario(rol);
+    }
+  });
 
   document.getElementById('btn-refrescar-auditoria').addEventListener('click', cargarAuditoria);
   document.getElementById('filtro-audit-resultado').addEventListener('change', cargarAuditoria);
@@ -123,6 +136,30 @@ const TITULOS_MODULO = {
   auditoria: 'Auditoría',
   perfil: 'Mi perfil',
 };
+
+async function sincronizarSesionActual() {
+  try {
+    const res = await apiFetch(`${API_BASE}/auth/me`);
+    const json = await res.json();
+    if (!json.ok || !json.data) return;
+    const sesion = obtenerSesion();
+    if (!sesion) return;
+    const actualizado = {
+      ...sesion,
+      usuario: {
+        ...sesion.usuario,
+        rol: json.data.rol,
+        permisos: json.data.permisos,
+        permisos_personalizados: json.data.permisos_personalizados || null,
+      },
+    };
+    guardarSesion(actualizado);
+    aplicarPermisosDeRol(actualizado.usuario);
+    mostrarModulo(location.hash.slice(1));
+  } catch {
+    // Si falla red o token ya redirigió apiFetch, no hacer nada extra
+  }
+}
 
 function cerrarModal(id) {
   document.getElementById(id).classList.add('hidden');
@@ -237,7 +274,7 @@ const escaparHtml = (texto) => String(texto ?? '').replace(/[&<>"']/g, c => (
  */
 function aplicarPermisosDeRol(usuario) {
   const admin = usuario.rol === 'ADMIN';
-  const veDirectorioGeneral = usuario.rol !== 'USUARIO';
+  const veGeneral = usuario.rol !== 'USUARIO' || tienePermiso('dashboard', 'leer') || tienePermiso('pedidos', 'eliminar');
   document.getElementById('sesion-nombre').textContent = usuario.nombre;
 
   const rolBadge = document.getElementById('sesion-rol');
@@ -255,7 +292,7 @@ function aplicarPermisosDeRol(usuario) {
   });
 
   const thRegistrado = document.getElementById('th-registrado-por');
-  if (thRegistrado) thRegistrado.classList.toggle('hidden', !veDirectorioGeneral);
+  if (thRegistrado) thRegistrado.classList.toggle('hidden', !veGeneral);
 
   const panelMapa = document.getElementById('panel-mapa-pedidos');
   if (panelMapa) {
@@ -264,11 +301,11 @@ function aplicarPermisosDeRol(usuario) {
     panelMapa.classList.toggle('lg:col-span-12', !puedeCrearPedidos);
   }
 
-  if (veDirectorioGeneral) {
+  if (veGeneral) {
     document.getElementById('titulo-directorio').textContent = 'Directorio general de pedidos';
     document.getElementById('subtitulo-directorio').textContent = admin
       ? 'Pedidos registrados por todos los usuarios, listos para el motor de optimización'
-      : 'Vista operativa de pedidos del sistema según los permisos de su rol';
+      : 'Vista operativa de pedidos del sistema según los permisos asignados a su cuenta';
   }
 }
 
@@ -688,10 +725,10 @@ function colorPrioridad(prioridad) {
   return MARCA.navy;
 }
 
-// El directorio general (ADMIN, CONDUCTOR, AUDITOR) incluye la columna "Registrado por"
+// El directorio general (ADMIN, CONDUCTOR, AUDITOR o USUARIO con permisos elevados) incluye "Registrado por"
 const veDirectorioGeneral = () => {
   const sesion = obtenerSesion();
-  return !!sesion && sesion.usuario.rol !== 'USUARIO';
+  return !!sesion && (sesion.usuario.rol !== 'USUARIO' || tienePermiso('dashboard', 'leer') || tienePermiso('pedidos', 'eliminar'));
 };
 const columnasTabla = () => (veDirectorioGeneral() ? 10 : 9);
 
@@ -752,7 +789,7 @@ function filtrarYRenderizarTabla() {
 
     const puedeEditar = tienePermiso('pedidos', 'editar');
     const puedeEliminar = tienePermiso('pedidos', 'eliminar');
-    const esConductor = obtenerSesion()?.usuario?.rol === 'CONDUCTOR';
+    const esConductor = obtenerSesion()?.usuario?.rol === 'CONDUCTOR' && !tienePermiso('pedidos', 'crear') && !puedeEliminar;
 
     tr.innerHTML = `
       <td class="py-3 px-3.5 font-mono font-medium text-slate-900 text-xs">${p.codigo_seguimiento}</td>
@@ -1241,7 +1278,7 @@ async function cargarUsuarios() {
           : u.rol === 'AUDITOR'
             ? 'pastilla-suave'
             : 'pastilla-celeste';
-      const rolBadge = `<span class="pastilla ${estiloRol}">${escaparHtml(ETIQUETAS_ROL[u.rol] || u.rol)}</span>`;
+      const rolBadge = `<span class="pastilla ${estiloRol}">${escaparHtml(ETIQUETAS_ROL[u.rol] || u.rol)}</span>${u.permisos_personalizados ? ' <span class="pastilla pastilla-suave ml-1">Personalizado</span>' : ''}`;
       const estadoBadge = u.activo
         ? '<span class="text-emerald-700 font-medium">Activo</span>'
         : '<span class="text-slate-400 font-medium">Inactivo</span>';
@@ -1270,6 +1307,76 @@ async function cargarUsuarios() {
   }
 }
 
+const ACCIONES_CRUD = ['leer', 'crear', 'editar', 'eliminar'];
+
+function leerCheckboxesPermisosUsuario() {
+  const resultado = {};
+  for (const recurso of Object.keys(RECURSOS_Y_ACCIONES)) {
+    resultado[recurso] = [];
+  }
+  document.querySelectorAll('#eu-permisos-tbody input[type="checkbox"]:checked').forEach(cb => {
+    const rec = cb.dataset.recurso;
+    const acc = cb.dataset.accion;
+    if (resultado[rec] && !resultado[rec].includes(acc)) {
+      resultado[rec].push(acc);
+    }
+  });
+  return resultado;
+}
+
+function sonPermisosIgualesAlRol(permisos, rol) {
+  const base = PERMISOS_POR_ROL[rol] || {};
+  return Object.keys(RECURSOS_Y_ACCIONES).every(recurso => {
+    const a = [...(permisos[recurso] || [])].sort().join(',');
+    const b = [...(base[recurso] || [])].sort().join(',');
+    return a === b;
+  });
+}
+
+function permisosPersonalizadosModificados() {
+  const rol = document.getElementById('eu-rol').value;
+  return !sonPermisosIgualesAlRol(leerCheckboxesPermisosUsuario(), rol);
+}
+
+function actualizarIndicadorPermisosUsuario(rol) {
+  const el = document.getElementById('eu-permisos-estado');
+  if (!el) return;
+  const personalizado = !sonPermisosIgualesAlRol(leerCheckboxesPermisosUsuario(), rol);
+  el.textContent = personalizado
+    ? 'Permisos personalizados activos (anulan los permisos base del rol).'
+    : `Usando permisos predeterminados del rol ${ETIQUETAS_ROL[rol] || rol}.`;
+}
+
+function pintarCheckboxesPermisosUsuario(permisosActivos, rol) {
+  const tbody = document.getElementById('eu-permisos-tbody');
+  if (!tbody) return;
+  tbody.innerHTML = Object.entries(RECURSOS_Y_ACCIONES).map(([recurso, cfg]) => {
+    const actuales = Array.isArray(permisosActivos?.[recurso]) ? permisosActivos[recurso] : [];
+    const celdas = ACCIONES_CRUD.map(accion => {
+      if (!cfg.acciones.includes(accion)) {
+        return '<td class="py-2 px-3 text-center text-slate-300">—</td>';
+      }
+      const checked = actuales.includes(accion) ? 'checked' : '';
+      return `
+        <td class="py-2 px-3 text-center">
+          <input type="checkbox" class="h-3.5 w-3.5 accent-emerald-600 cursor-pointer"
+            data-recurso="${recurso}" data-accion="${accion}" ${checked}
+            aria-label="${cfg.etiqueta} - ${accion}" />
+        </td>`;
+    }).join('');
+    return `
+      <tr class="hover:bg-slate-50/70">
+        <td class="py-2 px-3 font-medium text-slate-800">${escaparHtml(cfg.etiqueta)}</td>
+        ${celdas}
+      </tr>`;
+  }).join('');
+
+  tbody.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+    cb.addEventListener('change', () => actualizarIndicadorPermisosUsuario(document.getElementById('eu-rol').value));
+  });
+  actualizarIndicadorPermisosUsuario(rol);
+}
+
 window.abrirEditarUsuario = function (id) {
   const u = usuariosActuales.find(x => x.id === id);
   if (!u) return;
@@ -1278,16 +1385,23 @@ window.abrirEditarUsuario = function (id) {
   document.getElementById('eu-email').value = u.email || '';
   document.getElementById('eu-rol').value = u.rol || 'USUARIO';
   document.getElementById('eu-password').value = '';
+  const permisosIniciales = u.permisos_efectivos || PERMISOS_POR_ROL[u.rol] || {};
+  pintarCheckboxesPermisosUsuario(permisosIniciales, u.rol || 'USUARIO');
   document.getElementById('modal-editar-usuario').classList.remove('hidden');
 };
 
 async function guardarEdicionUsuario(e) {
   e.preventDefault();
   const id = document.getElementById('eu-id').value;
+  const rol = document.getElementById('eu-rol').value;
+  const permisosSeleccionados = leerCheckboxesPermisosUsuario();
+  const esBase = sonPermisosIgualesAlRol(permisosSeleccionados, rol);
+
   const payload = {
     nombre_completo: document.getElementById('eu-nombre').value.trim(),
     email: document.getElementById('eu-email').value.trim(),
-    rol: document.getElementById('eu-rol').value,
+    rol,
+    permisos_personalizados: esBase ? null : permisosSeleccionados,
   };
   const passwordNueva = document.getElementById('eu-password').value;
   if (passwordNueva) payload.password = passwordNueva;

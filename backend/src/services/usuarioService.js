@@ -1,16 +1,26 @@
 const db = require('../config/db');
 const auditService = require('./auditService');
 const { z } = require('zod');
-const { ROLES, LISTA_ROLES, hashPassword, verifyPassword } = require('../utils/auth');
+const {
+  ROLES,
+  LISTA_ROLES,
+  normalizarPermisosPersonalizados,
+  resolverPermisosUsuario,
+  hashPassword,
+  verifyPassword,
+} = require('../utils/auth');
 
-const COLUMNAS_PUBLICAS = 'id, nombre_completo, email, rol, activo, created_at';
+const COLUMNAS_PUBLICAS = 'id, nombre_completo, email, rol, activo, permisos_personalizados, created_at';
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const PermisosPersonalizadosSchema = z.record(z.array(z.enum(['leer', 'crear', 'editar', 'eliminar'])));
 
 const UsuarioSchema = z.object({
   nombre_completo: z.string().trim().min(3, 'El nombre es obligatorio'),
   email: z.string().trim().email('Ingrese un correo válido').transform(e => e.toLowerCase()),
   password: z.string().min(8, 'La contraseña debe tener al menos 8 caracteres'),
   rol: z.enum(LISTA_ROLES).default(ROLES.USUARIO),
+  permisos_personalizados: PermisosPersonalizadosSchema.nullable().optional(),
 });
 
 const ActualizacionSchema = z.object({
@@ -19,41 +29,51 @@ const ActualizacionSchema = z.object({
   password: z.string().min(8, 'La contraseña debe tener al menos 8 caracteres').optional(),
   rol: z.enum(LISTA_ROLES).optional(),
   activo: z.boolean().optional(),
+  permisos_personalizados: PermisosPersonalizadosSchema.nullable().optional(),
 }).refine(d => (
   d.nombre_completo !== undefined ||
   d.email !== undefined ||
   d.password !== undefined ||
   d.rol !== undefined ||
-  d.activo !== undefined
+  d.activo !== undefined ||
+  d.permisos_personalizados !== undefined
 ), {
-  message: 'Indique al menos un dato (nombre, correo, contraseña, rol o estado) a actualizar',
+  message: 'Indique al menos un dato (nombre, correo, contraseña, rol, estado o permisos) a actualizar',
 });
 
 /**
- * Lista los usuarios con la cantidad de pedidos que registró cada uno (sin exponer contraseñas)
+ * Lista los usuarios con la cantidad de pedidos que registró cada uno y sus permisos efectivos
  */
 async function listarUsuarios() {
   const result = await db.query(`
-    SELECT u.id, u.nombre_completo, u.email, u.rol, u.activo, u.created_at,
+    SELECT u.id, u.nombre_completo, u.email, u.rol, u.activo, u.permisos_personalizados, u.created_at,
            COUNT(p.id) FILTER (WHERE p.estado <> 'CANCELADO') AS pedidos_registrados
     FROM usuarios u
     LEFT JOIN pedidos p ON p.usuario_id = u.id
     GROUP BY u.id
     ORDER BY u.rol, u.nombre_completo;
   `);
-  return result.rows;
+  return result.rows.map(u => ({
+    ...u,
+    permisos_efectivos: resolverPermisosUsuario(u.rol, u.permisos_personalizados),
+  }));
 }
 
 async function crearUsuario(datos, solicitante = null, ipOrigen = null) {
   const u = UsuarioSchema.parse(datos);
+  const permisosNorm = u.permisos_personalizados ? normalizarPermisosPersonalizados(u.permisos_personalizados) : null;
   return auditService.ejecutarConAuditoria(
     async (client) => {
       const result = await client.query(
-        `INSERT INTO usuarios (nombre_completo, email, password_hash, rol)
-         VALUES ($1, $2, $3, $4) RETURNING ${COLUMNAS_PUBLICAS};`,
-        [u.nombre_completo, u.email, hashPassword(u.password), u.rol]
+        `INSERT INTO usuarios (nombre_completo, email, password_hash, rol, permisos_personalizados)
+         VALUES ($1, $2, $3, $4, $5::jsonb) RETURNING ${COLUMNAS_PUBLICAS};`,
+        [u.nombre_completo, u.email, hashPassword(u.password), u.rol, permisosNorm ? JSON.stringify(permisosNorm) : null]
       );
-      return result.rows[0];
+      const creado = result.rows[0];
+      return {
+        ...creado,
+        permisos_efectivos: resolverPermisosUsuario(creado.rol, creado.permisos_personalizados),
+      };
     },
     (creado) => ({
       usuarioId: solicitante ? solicitante.id : null,
@@ -63,13 +83,17 @@ async function crearUsuario(datos, solicitante = null, ipOrigen = null) {
       recursoId: creado.id,
       resultado: 'EXITO',
       ipOrigen,
-      detalles: { usuario_creado_email: creado.email, rol: creado.rol },
+      detalles: {
+        usuario_creado_email: creado.email,
+        rol: creado.rol,
+        permisos_personalizados: Boolean(creado.permisos_personalizados),
+      },
     })
   );
 }
 
 /**
- * Cambia el rol o activa/desactiva una cuenta.
+ * Cambia datos, rol, estado o permisos CRUD personalizados de una cuenta.
  * Un administrador no puede quitarse a sí mismo el rol ni desactivar su propia cuenta.
  */
 async function actualizarUsuario(id, datos, solicitante, ipOrigen = null) {
@@ -81,26 +105,45 @@ async function actualizarUsuario(id, datos, solicitante, ipOrigen = null) {
   }
   if (!UUID_REGEX.test(id)) return null;
 
+  const actualizaPermisos = cambios.permisos_personalizados !== undefined;
+  const permisosNorm = actualizaPermisos && cambios.permisos_personalizados !== null
+    ? normalizarPermisosPersonalizados(cambios.permisos_personalizados)
+    : null;
+
   return auditService.ejecutarConAuditoria(
     async (client) => {
+      const sets = [
+        'nombre_completo = COALESCE($2, nombre_completo)',
+        'email = COALESCE($3, email)',
+        'password_hash = COALESCE($4, password_hash)',
+        'rol = COALESCE($5, rol)',
+        'activo = COALESCE($6, activo)',
+      ];
+      const params = [
+        id,
+        cambios.nombre_completo ?? null,
+        cambios.email ?? null,
+        cambios.password ? hashPassword(cambios.password) : null,
+        cambios.rol ?? null,
+        cambios.activo ?? null,
+      ];
+      if (actualizaPermisos) {
+        params.push(permisosNorm ? JSON.stringify(permisosNorm) : null);
+        sets.push(`permisos_personalizados = $${params.length}::jsonb`);
+      }
+
       const result = await client.query(
         `UPDATE usuarios
-         SET nombre_completo = COALESCE($2, nombre_completo),
-             email = COALESCE($3, email),
-             password_hash = COALESCE($4, password_hash),
-             rol = COALESCE($5, rol),
-             activo = COALESCE($6, activo)
+         SET ${sets.join(', ')}
          WHERE id = $1 RETURNING ${COLUMNAS_PUBLICAS};`,
-        [
-          id,
-          cambios.nombre_completo ?? null,
-          cambios.email ?? null,
-          cambios.password ? hashPassword(cambios.password) : null,
-          cambios.rol ?? null,
-          cambios.activo ?? null,
-        ]
+        params
       );
-      return result.rows[0] || null;
+      const row = result.rows[0];
+      if (!row) return null;
+      return {
+        ...row,
+        permisos_efectivos: resolverPermisosUsuario(row.rol, row.permisos_personalizados),
+      };
     },
     (actualizado) => (actualizado ? {
       usuarioId: solicitante ? solicitante.id : null,
@@ -110,7 +153,12 @@ async function actualizarUsuario(id, datos, solicitante, ipOrigen = null) {
       recursoId: actualizado.id,
       resultado: 'EXITO',
       ipOrigen,
-      detalles: { rol: actualizado.rol, activo: actualizado.activo, cambio_clave: Boolean(cambios.password) },
+      detalles: {
+        rol: actualizado.rol,
+        activo: actualizado.activo,
+        cambio_clave: Boolean(cambios.password),
+        permisos_personalizados: actualizaPermisos ? (permisosNorm || 'restablecidos') : undefined,
+      },
     } : null)
   );
 }

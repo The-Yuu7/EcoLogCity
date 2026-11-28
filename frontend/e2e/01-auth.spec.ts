@@ -130,4 +130,38 @@ test.describe('Autenticación y Control de Acceso RBAC (US-007, US-009, US-014)'
     await expect(page.locator('#form-vehiculo')).toBeHidden();
   });
 
+  test('TC-AUTH-08: Modal de edición de usuario con matriz CRUD sin sobreposición en pantalla', async ({ page }) => {
+    await page.goto('/login.html');
+    await page.evaluate(() => localStorage.clear());
+    await page.goto('/login.html');
+
+    await page.fill('#email', 'admin@ecologcity.pe');
+    await page.fill('#password', 'Admin2026!');
+    await page.click('#btn-login');
+    await page.waitForURL(/.*index\.html/, { timeout: 8000 });
+
+    await page.click('[data-modulo="usuarios"]');
+    await expect(page.locator('#modulo-usuarios')).toBeVisible();
+    await expect(page.locator('#usuarios-tbody tr').first()).toBeVisible({ timeout: 6000 });
+
+    // Abrir modal de edición del primer usuario con botón Editar
+    await page.locator('#usuarios-tbody button:has-text("Editar")').first().click();
+    const modal = page.locator('#modal-editar-usuario');
+    const card = page.locator('#form-editar-usuario');
+    await expect(modal).toBeVisible();
+    await expect(page.locator('#eu-permisos-tbody input[type="checkbox"]').first()).toBeVisible();
+
+    // Verificar que el modal está centrado y no se sobrepone detrás del menú lateral
+    const boxSidebar = await page.locator('#menu-lateral').boundingBox();
+    const boxCard = await card.boundingBox();
+    expect(boxSidebar).not.toBeNull();
+    expect(boxCard).not.toBeNull();
+    if (boxSidebar && boxCard) {
+      expect(boxCard.x).toBeGreaterThanOrEqual(boxSidebar.x + boxSidebar.width - 1);
+    }
+
+    await page.click('#btn-cancelar-modal-usuario');
+    await expect(modal).toBeHidden();
+  });
+
 });

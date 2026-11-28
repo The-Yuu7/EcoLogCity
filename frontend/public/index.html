@@ -743,8 +743,8 @@
   </div>
 
   <!-- Modales de edición CRUD -->
-  <div id="modal-editar-pedido" class="hidden fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-    <form id="form-editar-pedido" class="bg-white rounded-2xl shadow-xl max-w-lg w-full p-6 space-y-4 text-xs">
+  <div id="modal-editar-pedido" class="hidden modal-overlay">
+    <form id="form-editar-pedido" class="modal-card bg-white rounded-2xl max-w-lg p-6 space-y-4 text-xs">
       <div class="flex items-center justify-between border-b border-slate-100 pb-3">
         <h3 class="text-base font-medium text-slate-900">Editar pedido</h3>
         <button type="button" id="btn-cerrar-modal-pedido" class="text-slate-400 hover:text-slate-700">✕</button>
@@ -815,8 +815,8 @@
     </form>
   </div>
 
-  <div id="modal-editar-vehiculo" class="hidden fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-    <form id="form-editar-vehiculo" class="bg-white rounded-2xl shadow-xl max-w-lg w-full p-6 space-y-4 text-xs">
+  <div id="modal-editar-vehiculo" class="hidden modal-overlay">
+    <form id="form-editar-vehiculo" class="modal-card bg-white rounded-2xl max-w-lg p-6 space-y-4 text-xs">
       <div class="flex items-center justify-between border-b border-slate-100 pb-3">
         <h3 class="text-base font-medium text-slate-900">Editar vehículo</h3>
         <button type="button" id="btn-cerrar-modal-vehiculo" class="text-slate-400 hover:text-slate-700">✕</button>
@@ -870,24 +870,27 @@
     </form>
   </div>
 
-  <div id="modal-editar-usuario" class="hidden fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-    <form id="form-editar-usuario" class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 space-y-4 text-xs">
+  <div id="modal-editar-usuario" class="hidden modal-overlay">
+    <form id="form-editar-usuario" class="modal-card bg-white rounded-2xl max-w-2xl p-6 space-y-4 text-xs">
       <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-        <h3 class="text-base font-medium text-slate-900">Editar usuario</h3>
-        <button type="button" id="btn-cerrar-modal-usuario" class="text-slate-400 hover:text-slate-700">✕</button>
+        <div>
+          <h3 class="text-base font-medium text-slate-900">Editar usuario y permisos RBAC</h3>
+          <p class="text-[11px] text-slate-500 mt-0.5">Asigne el rol base y personalice qué acciones CRUD puede realizar este usuario en cada módulo.</p>
+        </div>
+        <button type="button" id="btn-cerrar-modal-usuario" class="text-slate-400 hover:text-slate-700 text-sm px-2 py-1">✕</button>
       </div>
       <input type="hidden" id="eu-id" />
-      <div>
-        <label class="block font-medium text-slate-700 mb-1">Nombre completo</label>
-        <input id="eu-nombre" required minlength="3" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
-      </div>
-      <div>
-        <label class="block font-medium text-slate-700 mb-1">Correo electrónico</label>
-        <input id="eu-email" type="email" required class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
-      </div>
-      <div class="grid grid-cols-2 gap-3">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div>
-          <label class="block font-medium text-slate-700 mb-1">Rol</label>
+          <label class="block font-medium text-slate-700 mb-1">Nombre completo</label>
+          <input id="eu-nombre" required minlength="3" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+        </div>
+        <div>
+          <label class="block font-medium text-slate-700 mb-1">Correo electrónico</label>
+          <input id="eu-email" type="email" required class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+        </div>
+        <div>
+          <label class="block font-medium text-slate-700 mb-1">Rol base</label>
           <select id="eu-rol" class="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white">
             <option value="USUARIO">Usuario (Operador)</option>
             <option value="ADMIN">Administrador</option>
@@ -900,6 +903,33 @@
           <input id="eu-password" type="password" minlength="8" autocomplete="new-password" placeholder="Sin cambio" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
         </div>
       </div>
+
+      <div class="pt-2 border-t border-slate-100 space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h4 class="font-medium text-slate-900 text-xs">Permisos CRUD por módulo</h4>
+            <p id="eu-permisos-estado" class="text-[11px] text-slate-500">Usando permisos predeterminados del rol.</p>
+          </div>
+          <button type="button" id="btn-reset-permisos-rol" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium text-[11px] transition">
+            Aplicar permisos base del rol
+          </button>
+        </div>
+        <div class="overflow-x-auto rounded-xl border border-slate-200">
+          <table class="w-full text-left text-[11px] text-slate-600">
+            <thead class="bg-slate-50 text-slate-500 font-medium border-b border-slate-200">
+              <tr>
+                <th class="py-2 px-3">Módulo / Recurso</th>
+                <th class="py-2 px-3 text-center">Leer</th>
+                <th class="py-2 px-3 text-center">Crear</th>
+                <th class="py-2 px-3 text-center">Editar</th>
+                <th class="py-2 px-3 text-center">Eliminar</th>
+              </tr>
+            </thead>
+            <tbody id="eu-permisos-tbody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+
       <div class="flex justify-end gap-2 pt-2">
         <button type="button" id="btn-cancelar-modal-usuario" class="px-4 py-2 rounded-full bg-slate-100 text-slate-700 font-medium">Cancelar</button>
         <button type="submit" class="px-5 py-2 rounded-full bg-emerald-500 hover:bg-emerald-600 text-white font-medium">Guardar cambios</button>

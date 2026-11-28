@@ -1,12 +1,12 @@
 const vehiculoService = require('../services/vehiculoService');
 const auditService = require('../services/auditService');
 const { ZodError } = require('zod');
-const { ROLES } = require('../utils/auth');
+const { tienePermisoUsuario } = require('../utils/auth');
 const { planificarAutomaticamente } = require('../services/rutaService');
 
 async function handleListarVehiculos(req, res) {
   try {
-    const incluirInactivos = req.query.todos === 'true' && req.usuario.rol === ROLES.ADMIN;
+    const incluirInactivos = req.query.todos === 'true' && tienePermisoUsuario(req.usuario, 'vehiculos', 'editar');
     const vehiculos = await vehiculoService.listarVehiculos({ incluirInactivos });
     return res.status(200).json({ ok: true, total: vehiculos.length, data: vehiculos });
   } catch (error) {

@@ -55,6 +55,17 @@ const PERMISOS_POR_ROL = {
   },
 };
 
+const RECURSOS_Y_ACCIONES = {
+  dashboard: { etiqueta: 'Dashboard', acciones: ['leer'] },
+  pedidos: { etiqueta: 'Pedidos', acciones: ['leer', 'crear', 'editar', 'eliminar'] },
+  vehiculos: { etiqueta: 'Flota (Vehículos)', acciones: ['leer', 'crear', 'editar', 'eliminar'] },
+  rutas: { etiqueta: 'Rutas', acciones: ['leer', 'crear'] },
+  usuarios: { etiqueta: 'Usuarios', acciones: ['leer', 'crear', 'editar', 'eliminar'] },
+  auditoria: { etiqueta: 'Auditoría', acciones: ['leer'] },
+  geocodificacion: { etiqueta: 'Geocodificación', acciones: ['leer'] },
+  perfil: { etiqueta: 'Mi perfil', acciones: ['leer', 'editar'] },
+};
+
 const ETIQUETAS_ROL = {
   ADMIN: 'Admin',
   USUARIO: 'Usuario',

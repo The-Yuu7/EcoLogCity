@@ -1,10 +1,14 @@
-const { verifyToken, obtenerPermisosDeRol, tienePermiso } = require('../utils/auth');
+const db = require('../config/db');
+const { verifyToken, resolverPermisosUsuario, tienePermisoUsuario } = require('../utils/auth');
 const auditService = require('../services/auditService');
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /**
- * Exige un token Bearer válido y deja los datos de sesión y permisos en req.usuario
+ * Exige un token Bearer válido y deja los datos de sesión y permisos efectivos en req.usuario.
+ * Para cuentas registradas en PostgreSQL (UUID), sincroniza rol, estado y permisos personalizados vigentes.
  */
-function requireAuth(req, res, next) {
+async function requireAuth(req, res, next) {
   const header = req.headers.authorization || '';
   const token = header.startsWith('Bearer ') ? header.slice(7) : null;
   const payload = verifyToken(token);
@@ -16,12 +20,39 @@ function requireAuth(req, res, next) {
     });
   }
 
+  let rol = payload.rol;
+  let permisosPersonalizados = payload.permisos_personalizados || null;
+  let permisos = payload.permisos || resolverPermisosUsuario(rol, permisosPersonalizados);
+
+  if (UUID_REGEX.test(String(payload.sub || ''))) {
+    try {
+      const dbRes = await db.query(
+        'SELECT rol, activo, permisos_personalizados FROM usuarios WHERE id = $1',
+        [payload.sub]
+      );
+      if (dbRes.rows[0]) {
+        if (!dbRes.rows[0].activo) {
+          return res.status(401).json({
+            ok: false,
+            error: 'Su cuenta se encuentra desactivada. Contacte al administrador.',
+          });
+        }
+        rol = dbRes.rows[0].rol;
+        permisosPersonalizados = dbRes.rows[0].permisos_personalizados || null;
+        permisos = resolverPermisosUsuario(rol, permisosPersonalizados);
+      }
+    } catch {
+      // Modo contingencia / pruebas sin BD: conserva los permisos firmados en el JWT
+    }
+  }
+
   req.usuario = {
     id: payload.sub,
     nombre: payload.nombre,
     email: payload.email,
-    rol: payload.rol,
-    permisos: obtenerPermisosDeRol(payload.rol),
+    rol,
+    permisos,
+    permisos_personalizados: permisosPersonalizados,
   };
   return next();
 }
@@ -42,11 +73,11 @@ function requireRole(...roles) {
 }
 
 /**
- * Restringe la ruta según la matriz RBAC por recurso y acción CRUD (leer, crear, editar, eliminar).
+ * Restringe la ruta según los permisos efectivos del usuario (rol + permisos personalizados).
  */
 function requirePermission(recurso, accion) {
   return (req, res, next) => {
-    if (!req.usuario || !tienePermiso(req.usuario.rol, recurso, accion)) {
+    if (!req.usuario || !tienePermisoUsuario(req.usuario, recurso, accion)) {
       if (req.usuario) {
         auditService.registrarEvento({
           usuarioId: req.usuario.id,
