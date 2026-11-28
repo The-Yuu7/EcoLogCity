@@ -61,25 +61,29 @@
     </button>
 
     <nav class="flex-1 flex flex-col items-center gap-3 mt-6" aria-label="Módulos de EcoLogCity">
-      <button data-modulo="dashboard" data-solo-admin class="item-rail hidden" aria-label="Dashboard">
+      <button data-modulo="dashboard" data-permiso="dashboard:leer" class="item-rail hidden" aria-label="Dashboard">
         <svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10.5L12 3l9 7.5V20a1 1 0 01-1 1h-5v-6h-6v6H4a1 1 0 01-1-1v-9.5z"/></svg>
         <span class="etiqueta-rail">Dashboard</span>
       </button>
-      <button data-modulo="pedidos" class="item-rail" aria-label="Pedidos">
+      <button data-modulo="pedidos" data-permiso="pedidos:leer" class="item-rail" aria-label="Pedidos">
         <svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8M12 13v8"/></svg>
         <span class="etiqueta-rail">Pedidos</span>
       </button>
-      <button data-modulo="rutas" data-solo-admin class="item-rail hidden" aria-label="Directorio de rutas">
+      <button data-modulo="rutas" data-permiso="rutas:leer" class="item-rail hidden" aria-label="Directorio de rutas">
         <svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 21a2 2 0 100-4 2 2 0 000 4zM18 7a2 2 0 100-4 2 2 0 000 4zM6 17V10a4 4 0 014-4h4M18 7v7a4 4 0 01-4 4h-4"/></svg>
         <span class="etiqueta-rail">Directorio de rutas</span>
       </button>
-      <button data-modulo="flota" class="item-rail" aria-label="Gestión de flota">
+      <button data-modulo="flota" data-permiso="vehiculos:leer" class="item-rail" aria-label="Gestión de flota">
         <svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 6.5h11v9H3zM14 9.5h3.5l3 3v3H14M7.5 18.5a1.5 1.5 0 100-3 1.5 1.5 0 000 3zM17 18.5a1.5 1.5 0 100-3 1.5 1.5 0 000 3z"/></svg>
         <span class="etiqueta-rail">Gestión de flota</span>
       </button>
-      <button data-modulo="usuarios" data-solo-admin class="item-rail hidden" aria-label="Usuarios">
+      <button data-modulo="usuarios" data-permiso="usuarios:leer" class="item-rail hidden" aria-label="Usuarios">
         <svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 11a4 4 0 100-8 4 4 0 000 8zM2 21v-1a6 6 0 0112 0v1M16 3.13a4 4 0 010 7.75M22 21v-1a6 6 0 00-4-5.65"/></svg>
         <span class="etiqueta-rail">Usuarios</span>
+      </button>
+      <button data-modulo="auditoria" data-permiso="auditoria:leer" class="item-rail hidden" aria-label="Auditoría">
+        <svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3l7 3v5c0 5-3.5 8.5-7 10-3.5-1.5-7-5-7-10V6l7-3zM9.5 12.5l1.8 1.8 3.7-3.8"/></svg>
+        <span class="etiqueta-rail">Auditoría</span>
       </button>
     </nav>
 
@@ -222,7 +226,7 @@
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
 
       <!-- Formulario de Registro (5 Cols) -->
-      <div class="lg:col-span-5 bg-white p-6 rounded-2xl shadow-sm flex flex-col justify-between">
+      <div id="panel-crear-pedido" data-permiso="pedidos:crear" class="lg:col-span-5 bg-white p-6 rounded-2xl shadow-sm flex flex-col justify-between">
         <div>
           <div class="flex items-center justify-between pb-3.5 border-b border-slate-100">
             <div>
@@ -355,7 +359,7 @@
       </div>
 
       <!-- Visor de Mapa de Huancayo (7 Cols) -->
-      <div class="lg:col-span-7 bg-white p-6 rounded-2xl shadow-sm flex flex-col justify-between">
+      <div id="panel-mapa-pedidos" class="lg:col-span-7 bg-white p-6 rounded-2xl shadow-sm flex flex-col justify-between">
         <div>
           <!-- Controles Superiores del Mapa -->
           <div class="flex flex-wrap justify-between items-center pb-3.5 mb-3 border-b border-slate-100 gap-2">
@@ -454,7 +458,7 @@
             <tr>
               <th class="py-3 px-3.5">Código</th>
               <th class="py-3 px-3.5">Cliente</th>
-              <th data-solo-admin class="hidden py-3 px-3.5">Registrado por</th>
+              <th id="th-registrado-por" class="hidden py-3 px-3.5">Registrado por</th>
               <th class="py-3 px-3.5">Distrito / Dirección</th>
               <th class="py-3 px-3.5">Coordenadas</th>
               <th class="py-3 px-3.5">Ventana Horaria</th>
@@ -481,7 +485,7 @@
         <p class="text-xs text-slate-500 mt-0.5">Capacidades de peso, volumen y tipo de combustible que usa el motor de rutas (solo vehículos activos).</p>
       </div>
         <!-- Registro de vehículo: solo Administrador -->
-        <form id="form-vehiculo" data-solo-admin class="hidden bg-white shadow-sm rounded-2xl p-5 space-y-3">
+        <form id="form-vehiculo" data-permiso="vehiculos:crear" class="hidden bg-white shadow-sm rounded-2xl p-5 space-y-3">
           <h4 class="text-sm font-medium text-slate-900">Registrar vehículo</h4>
           <div class="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
             <input id="v-placa" required maxlength="10" placeholder="Placa (W2X-780)" class="px-3 py-2 border border-slate-300 rounded-lg font-mono uppercase focus:ring-2 focus:ring-emerald-500 focus:outline-none" />
@@ -536,12 +540,34 @@
           <div class="md:col-span-1">
             <label for="u-rol" class="block font-medium text-slate-700 mb-1">Rol</label>
             <select id="u-rol" class="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white">
-              <option value="USUARIO">Usuario</option>
+              <option value="USUARIO">Usuario (Operador)</option>
               <option value="ADMIN">Administrador</option>
+              <option value="CONDUCTOR">Conductor</option>
+              <option value="AUDITOR">Auditor Externo</option>
             </select>
           </div>
           <button type="submit" id="btn-guardar-usuario" class="bg-emerald-500 hover:bg-emerald-600 text-white px-5 py-2.5 rounded-full font-medium transition">Guardar usuario</button>
         </form>
+      </div>
+
+      <div class="bg-white p-6 rounded-2xl shadow-sm">
+        <h2 class="text-base font-medium text-slate-900 pb-3.5 mb-4 border-b border-slate-100">Matriz de control de acceso por roles (RBAC)</h2>
+        <div class="overflow-x-auto rounded-xl border border-slate-100">
+          <table class="w-full text-left text-xs text-slate-600">
+            <thead class="bg-slate-50 text-slate-500 font-medium border-b border-slate-200">
+              <tr>
+                <th class="py-2.5 px-3">Rol</th>
+                <th class="py-2.5 px-3">Dashboard</th>
+                <th class="py-2.5 px-3">Pedidos</th>
+                <th class="py-2.5 px-3">Flota</th>
+                <th class="py-2.5 px-3">Rutas</th>
+                <th class="py-2.5 px-3">Usuarios</th>
+                <th class="py-2.5 px-3">Auditoría</th>
+              </tr>
+            </thead>
+            <tbody id="rbac-matriz-tbody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
       </div>
 
       <div class="bg-white p-6 rounded-2xl shadow-sm">
@@ -603,6 +629,44 @@
         <div class="relative rounded-2xl overflow-hidden bg-white min-h-[480px]">
           <div id="mapa-rutas" class="absolute inset-0"></div>
           <div id="tarjeta-ruta" class="hidden absolute left-4 right-4 bottom-4 z-[500] bg-white rounded-2xl p-5"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Módulo Auditoría (US-011) - Admin y Auditor -->
+    <section id="modulo-auditoria" data-modulo-panel class="hidden space-y-6" role="tabpanel">
+      <div class="bg-white p-6 rounded-2xl shadow-sm">
+        <div class="flex flex-wrap justify-between items-center pb-4 mb-4 border-b border-slate-100 gap-3">
+          <div>
+            <h2 class="text-base font-medium text-slate-900">Pista de auditoría de seguridad</h2>
+            <p class="text-xs text-slate-500 mt-0.5">Registro inmutable en UTC de accesos, pedidos, flota y usuarios (OWASP A09).</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <select id="filtro-audit-resultado" class="px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white">
+              <option value="">Todos los resultados</option>
+              <option value="EXITO">Éxito</option>
+              <option value="FALLO">Fallo</option>
+              <option value="BLOQUEADO">Bloqueado</option>
+            </select>
+            <button id="btn-refrescar-auditoria" class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-lg font-medium transition">Refrescar</button>
+          </div>
+        </div>
+        <div class="overflow-x-auto rounded-xl border border-slate-100">
+          <table class="w-full text-left text-xs text-slate-600">
+            <thead class="bg-slate-50 text-slate-500 font-medium border-b border-slate-200">
+              <tr>
+                <th class="py-2.5 px-3">Fecha UTC</th>
+                <th class="py-2.5 px-3">Evento</th>
+                <th class="py-2.5 px-3">Recurso</th>
+                <th class="py-2.5 px-3">Usuario</th>
+                <th class="py-2.5 px-3">IP Origen</th>
+                <th class="py-2.5 px-3">Resultado</th>
+              </tr>
+            </thead>
+            <tbody id="auditoria-tbody" class="divide-y divide-slate-100">
+              <tr><td colspan="6" class="text-center py-8 text-slate-400">Cargando eventos...</td></tr>
+            </tbody>
+          </table>
         </div>
       </div>
     </section>
@@ -676,6 +740,171 @@
     </div>
   </footer>
 
+  </div>
+
+  <!-- Modales de edición CRUD -->
+  <div id="modal-editar-pedido" class="hidden fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+    <form id="form-editar-pedido" class="bg-white rounded-2xl shadow-xl max-w-lg w-full p-6 space-y-4 text-xs">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h3 class="text-base font-medium text-slate-900">Editar pedido</h3>
+        <button type="button" id="btn-cerrar-modal-pedido" class="text-slate-400 hover:text-slate-700">✕</button>
+      </div>
+      <input type="hidden" id="ep-id" />
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block font-medium text-slate-700 mb-1">Cliente</label>
+          <input id="ep-cliente" required class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+        </div>
+        <div>
+          <label class="block font-medium text-slate-700 mb-1">Teléfono</label>
+          <input id="ep-telefono" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+        </div>
+        <div>
+          <label class="block font-medium text-slate-700 mb-1">Distrito</label>
+          <select id="ep-distrito" class="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white">
+            <option value="Huancayo Cercado">Huancayo Cercado</option>
+            <option value="El Tambo">El Tambo</option>
+            <option value="Chilca">Chilca</option>
+            <option value="Pilcomayo">Pilcomayo</option>
+            <option value="San Agustín de Cajas">San Agustín de Cajas</option>
+          </select>
+        </div>
+        <div>
+          <label class="block font-medium text-slate-700 mb-1">Estado</label>
+          <select id="ep-estado" class="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white">
+            <option value="REGISTRADO">Registrado</option>
+            <option value="PLANIFICADO">Planificado</option>
+            <option value="EN_RUTA">En ruta</option>
+            <option value="ENTREGADO">Entregado</option>
+            <option value="CANCELADO">Cancelado</option>
+          </select>
+        </div>
+      </div>
+      <div>
+        <label class="block font-medium text-slate-700 mb-1">Dirección</label>
+        <input id="ep-direccion" required class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+      </div>
+      <div class="grid grid-cols-4 gap-3">
+        <div>
+          <label class="block font-medium text-slate-700 mb-1">Inicio</label>
+          <input id="ep-inicio" type="time" required class="w-full px-2 py-2 border border-slate-300 rounded-lg font-mono" />
+        </div>
+        <div>
+          <label class="block font-medium text-slate-700 mb-1">Fin</label>
+          <input id="ep-fin" type="time" required class="w-full px-2 py-2 border border-slate-300 rounded-lg font-mono" />
+        </div>
+        <div>
+          <label class="block font-medium text-slate-700 mb-1">Peso (kg)</label>
+          <input id="ep-peso" type="number" step="0.1" min="0.1" required class="w-full px-2 py-2 border border-slate-300 rounded-lg font-mono" />
+        </div>
+        <div>
+          <label class="block font-medium text-slate-700 mb-1">Prioridad</label>
+          <select id="ep-prioridad" class="w-full px-2 py-2 border border-slate-300 rounded-lg bg-white">
+            <option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option>
+          </select>
+        </div>
+      </div>
+      <div>
+        <label class="block font-medium text-slate-700 mb-1">Observaciones</label>
+        <input id="ep-observaciones" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" id="btn-cancelar-modal-pedido" class="px-4 py-2 rounded-full bg-slate-100 text-slate-700 font-medium">Cancelar</button>
+        <button type="submit" class="px-5 py-2 rounded-full bg-emerald-500 hover:bg-emerald-600 text-white font-medium">Guardar cambios</button>
+      </div>
+    </form>
+  </div>
+
+  <div id="modal-editar-vehiculo" class="hidden fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+    <form id="form-editar-vehiculo" class="bg-white rounded-2xl shadow-xl max-w-lg w-full p-6 space-y-4 text-xs">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h3 class="text-base font-medium text-slate-900">Editar vehículo</h3>
+        <button type="button" id="btn-cerrar-modal-vehiculo" class="text-slate-400 hover:text-slate-700">✕</button>
+      </div>
+      <input type="hidden" id="ev-id" />
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block font-medium text-slate-700 mb-1">Placa</label>
+          <input id="ev-placa" required maxlength="10" class="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono uppercase" />
+        </div>
+        <div>
+          <label class="block font-medium text-slate-700 mb-1">Tipo</label>
+          <select id="ev-tipo" class="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white">
+            <option value="CAMIONETA">Camioneta</option>
+            <option value="FURGON_MEDIANO">Furgón mediano</option>
+            <option value="FURGON_GRANDE">Furgón grande</option>
+          </select>
+        </div>
+        <div>
+          <label class="block font-medium text-slate-700 mb-1">Marca</label>
+          <input id="ev-marca" required class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+        </div>
+        <div>
+          <label class="block font-medium text-slate-700 mb-1">Modelo</label>
+          <input id="ev-modelo" required class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+        </div>
+        <div>
+          <label class="block font-medium text-slate-700 mb-1">Capacidad (kg)</label>
+          <input id="ev-peso" type="number" step="1" min="1" required class="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono" />
+        </div>
+        <div>
+          <label class="block font-medium text-slate-700 mb-1">Volumen (m³)</label>
+          <input id="ev-volumen" type="number" step="0.1" min="0.1" required class="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono" />
+        </div>
+        <div>
+          <label class="block font-medium text-slate-700 mb-1">Consumo (gal/km)</label>
+          <input id="ev-consumo" type="number" step="0.001" min="0.001" required class="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono" />
+        </div>
+        <div>
+          <label class="block font-medium text-slate-700 mb-1">Combustible</label>
+          <select id="ev-combustible" class="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white">
+            <option value="DIESEL">Diésel</option>
+            <option value="GNV">GNV</option>
+          </select>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" id="btn-cancelar-modal-vehiculo" class="px-4 py-2 rounded-full bg-slate-100 text-slate-700 font-medium">Cancelar</button>
+        <button type="submit" class="px-5 py-2 rounded-full bg-emerald-500 hover:bg-emerald-600 text-white font-medium">Guardar cambios</button>
+      </div>
+    </form>
+  </div>
+
+  <div id="modal-editar-usuario" class="hidden fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+    <form id="form-editar-usuario" class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 space-y-4 text-xs">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h3 class="text-base font-medium text-slate-900">Editar usuario</h3>
+        <button type="button" id="btn-cerrar-modal-usuario" class="text-slate-400 hover:text-slate-700">✕</button>
+      </div>
+      <input type="hidden" id="eu-id" />
+      <div>
+        <label class="block font-medium text-slate-700 mb-1">Nombre completo</label>
+        <input id="eu-nombre" required minlength="3" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+      </div>
+      <div>
+        <label class="block font-medium text-slate-700 mb-1">Correo electrónico</label>
+        <input id="eu-email" type="email" required class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block font-medium text-slate-700 mb-1">Rol</label>
+          <select id="eu-rol" class="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white">
+            <option value="USUARIO">Usuario (Operador)</option>
+            <option value="ADMIN">Administrador</option>
+            <option value="CONDUCTOR">Conductor</option>
+            <option value="AUDITOR">Auditor Externo</option>
+          </select>
+        </div>
+        <div>
+          <label class="block font-medium text-slate-700 mb-1">Nueva contraseña (opcional)</label>
+          <input id="eu-password" type="password" minlength="8" autocomplete="new-password" placeholder="Sin cambio" class="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" id="btn-cancelar-modal-usuario" class="px-4 py-2 rounded-full bg-slate-100 text-slate-700 font-medium">Cancelar</button>
+        <button type="submit" class="px-5 py-2 rounded-full bg-emerald-500 hover:bg-emerald-600 text-white font-medium">Guardar cambios</button>
+      </div>
+    </form>
   </div>
 
   <!-- Frontend Logic Script -->

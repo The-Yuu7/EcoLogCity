@@ -1,4 +1,5 @@
 const usuarioService = require('../services/usuarioService');
+const auditService = require('../services/auditService');
 const { ZodError } = require('zod');
 const { signToken } = require('../utils/auth');
 
@@ -27,7 +28,7 @@ async function handleListarUsuarios(req, res) {
 
 async function handleCrearUsuario(req, res) {
   try {
-    const usuario = await usuarioService.crearUsuario(req.body);
+    const usuario = await usuarioService.crearUsuario(req.body, req.usuario, auditService.obtenerIpCliente(req));
     return res.status(201).json({ ok: true, mensaje: 'Usuario registrado', data: usuario });
   } catch (error) {
     return responderError(res, error);
@@ -36,11 +37,32 @@ async function handleCrearUsuario(req, res) {
 
 async function handleActualizarUsuario(req, res) {
   try {
-    const usuario = await usuarioService.actualizarUsuario(req.params.id, req.body, req.usuario);
+    const usuario = await usuarioService.actualizarUsuario(
+      req.params.id,
+      req.body,
+      req.usuario,
+      auditService.obtenerIpCliente(req)
+    );
     if (!usuario) {
       return res.status(404).json({ ok: false, error: 'Usuario no encontrado' });
     }
-    return res.status(200).json({ ok: true, data: usuario });
+    return res.status(200).json({ ok: true, mensaje: 'Usuario actualizado', data: usuario });
+  } catch (error) {
+    return responderError(res, error);
+  }
+}
+
+async function handleEliminarUsuario(req, res) {
+  try {
+    const eliminado = await usuarioService.eliminarUsuario(
+      req.params.id,
+      req.usuario,
+      auditService.obtenerIpCliente(req)
+    );
+    if (!eliminado) {
+      return res.status(404).json({ ok: false, error: 'Usuario no encontrado' });
+    }
+    return res.status(200).json({ ok: true, mensaje: 'Usuario eliminado', data: eliminado });
   } catch (error) {
     return responderError(res, error);
   }
@@ -62,7 +84,7 @@ async function handleObtenerPerfil(req, res) {
  */
 async function handleActualizarPerfil(req, res) {
   try {
-    const perfil = await usuarioService.actualizarPerfil(req.usuario.id, req.body);
+    const perfil = await usuarioService.actualizarPerfil(req.usuario.id, req.body, auditService.obtenerIpCliente(req));
     const usuario = { id: perfil.id, nombre: perfil.nombre_completo, email: perfil.email, rol: perfil.rol };
     return res.status(200).json({
       ok: true,
@@ -80,4 +102,5 @@ module.exports = {
   handleListarUsuarios,
   handleCrearUsuario,
   handleActualizarUsuario,
+  handleEliminarUsuario,
 };

@@ -6,8 +6,19 @@ const apiRoutes = require('./routes/api');
 
 const app = express();
 
+// Confiar en el proxy inverso (Render / Nginx) para obtener req.ip real en rate limiting y auditoría
+app.set('trust proxy', 1);
+
 // Green IT: ETag fuerte para que el navegador revalide con 304 sin volver a descargar
 app.set('etag', 'strong');
+
+// Cabeceras básicas de endurecimiento HTTP (OWASP A05)
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  next();
+});
 
 // Middlewares
 app.use(cors());

@@ -85,4 +85,49 @@ test.describe('Autenticación y Control de Acceso RBAC (US-007, US-009, US-014)'
     expect(sesionEnStorage).toBeNull();
   });
 
+  test('TC-AUTH-06: Inicio de sesión como CONDUCTOR con vistas operativas y sin creación/eliminación (RBAC)', async ({ page }) => {
+    await page.goto('/login.html');
+    await page.evaluate(() => localStorage.clear());
+    await page.goto('/login.html');
+
+    await page.fill('#email', 'conductor@ecologcity.pe');
+    await page.fill('#password', 'Conductor2026!');
+    await page.click('#btn-login');
+
+    await page.waitForURL(/.*index\.html/, { timeout: 8000 });
+    await expect(page.locator('#sesion-rol')).toHaveText(/Conductor/i);
+
+    await expect(page.locator('[data-modulo="pedidos"]')).toBeVisible();
+    await expect(page.locator('[data-modulo="rutas"]')).toBeVisible();
+    await expect(page.locator('[data-modulo="flota"]')).toBeVisible();
+
+    await expect(page.locator('#panel-crear-pedido')).toBeHidden();
+    await expect(page.locator('[data-modulo="dashboard"]')).toBeHidden();
+    await expect(page.locator('[data-modulo="usuarios"]')).toBeHidden();
+    await expect(page.locator('[data-modulo="auditoria"]')).toBeHidden();
+  });
+
+  test('TC-AUTH-07: Inicio de sesión como AUDITOR en modo solo lectura (RBAC)', async ({ page }) => {
+    await page.goto('/login.html');
+    await page.evaluate(() => localStorage.clear());
+    await page.goto('/login.html');
+
+    await page.fill('#email', 'auditor@ecologcity.pe');
+    await page.fill('#password', 'Auditor2026!');
+    await page.click('#btn-login');
+
+    await page.waitForURL(/.*index\.html/, { timeout: 8000 });
+    await expect(page.locator('#sesion-rol')).toHaveText(/Auditor/i);
+
+    await expect(page.locator('[data-modulo="dashboard"]')).toBeVisible();
+    await expect(page.locator('[data-modulo="pedidos"]')).toBeVisible();
+    await expect(page.locator('[data-modulo="rutas"]')).toBeVisible();
+    await expect(page.locator('[data-modulo="flota"]')).toBeVisible();
+    await expect(page.locator('[data-modulo="auditoria"]')).toBeVisible();
+
+    await expect(page.locator('[data-modulo="usuarios"]')).toBeHidden();
+    await expect(page.locator('#panel-crear-pedido')).toBeHidden();
+    await expect(page.locator('#form-vehiculo')).toBeHidden();
+  });
+
 });

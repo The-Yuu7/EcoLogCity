@@ -45,7 +45,7 @@
         </div>
       </div>
 
-      <div id="login-error" class="hidden p-2.5 rounded-lg text-xs bg-red-50 text-red-700"></div>
+      <div id="login-error" class="hidden p-2.5 rounded-lg text-xs bg-red-50 text-red-700" role="alert" aria-live="polite"></div>
 
       <button type="submit" id="btn-login"
         class="w-full bg-emerald-500 hover:bg-emerald-600 text-white font-medium py-3 rounded-full transition">
@@ -60,6 +60,41 @@
   <script>
     if (obtenerSesion()) window.location.replace('index.html');
     activarVisoresDeContrasena();
+
+    let temporizadorBloqueo = null;
+
+    function formatearTiempoEspera(segundos) {
+      const min = Math.floor(segundos / 60);
+      const seg = segundos % 60;
+      if (min > 0) {
+        return `${min} min ${String(seg).padStart(2, '0')} s`;
+      }
+      return `${seg} s`;
+    }
+
+    function iniciarCuentaRegresivaBloqueo(segundosIniciales, alerta, btn) {
+      if (temporizadorBloqueo) clearInterval(temporizadorBloqueo);
+      let restantes = Math.max(1, parseInt(segundosIniciales, 10) || 60);
+
+      const actualizar = () => {
+        if (restantes <= 0) {
+          clearInterval(temporizadorBloqueo);
+          temporizadorBloqueo = null;
+          btn.disabled = false;
+          btn.textContent = 'Ingresar';
+          alerta.classList.add('hidden');
+          return;
+        }
+        btn.disabled = true;
+        btn.textContent = `Espere ${formatearTiempoEspera(restantes)}`;
+        alerta.textContent = `Demasiados intentos fallidos. Por seguridad, espere ${formatearTiempoEspera(restantes)} para volver a intentar.`;
+        alerta.classList.remove('hidden');
+        restantes -= 1;
+      };
+
+      actualizar();
+      temporizadorBloqueo = setInterval(actualizar, 1000);
+    }
 
     document.getElementById('form-login').addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -80,6 +115,13 @@
         });
         const json = await res.json();
 
+        if (res.status === 429) {
+          const retryAfterHeader = parseInt(res.headers.get('Retry-After') || '', 10);
+          const segundosEspera = json.retryAfterSeconds || retryAfterHeader || 900;
+          iniciarCuentaRegresivaBloqueo(segundosEspera, alerta, btn);
+          return;
+        }
+
         if (!json.ok) {
           alerta.textContent = json.error || 'No se pudo iniciar sesión';
           alerta.classList.remove('hidden');
@@ -92,8 +134,10 @@
         alerta.textContent = 'No se pudo conectar con el servidor de EcoLogCity';
         alerta.classList.remove('hidden');
       } finally {
-        btn.disabled = false;
-        btn.textContent = 'Ingresar';
+        if (!temporizadorBloqueo) {
+          btn.disabled = false;
+          btn.textContent = 'Ingresar';
+        }
       }
     });
   </script>

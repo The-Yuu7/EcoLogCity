@@ -12,6 +12,56 @@ const API_BASE = window.__API_BASE__ || (
 
 const SESION_KEY = 'ecologcity_sesion';
 
+const PERMISOS_POR_ROL = {
+  ADMIN: {
+    dashboard: ['leer'],
+    pedidos: ['leer', 'crear', 'editar', 'eliminar'],
+    vehiculos: ['leer', 'crear', 'editar', 'eliminar'],
+    rutas: ['leer', 'crear'],
+    usuarios: ['leer', 'crear', 'editar', 'eliminar'],
+    auditoria: ['leer'],
+    geocodificacion: ['leer'],
+    perfil: ['leer', 'editar'],
+  },
+  USUARIO: {
+    dashboard: [],
+    pedidos: ['leer', 'crear', 'editar'],
+    vehiculos: ['leer'],
+    rutas: [],
+    usuarios: [],
+    auditoria: [],
+    geocodificacion: ['leer'],
+    perfil: ['leer', 'editar'],
+  },
+  CONDUCTOR: {
+    dashboard: [],
+    pedidos: ['leer', 'editar'],
+    vehiculos: ['leer'],
+    rutas: ['leer'],
+    usuarios: [],
+    auditoria: [],
+    geocodificacion: ['leer'],
+    perfil: ['leer', 'editar'],
+  },
+  AUDITOR: {
+    dashboard: ['leer'],
+    pedidos: ['leer'],
+    vehiculos: ['leer'],
+    rutas: ['leer'],
+    usuarios: [],
+    auditoria: ['leer'],
+    geocodificacion: [],
+    perfil: ['leer', 'editar'],
+  },
+};
+
+const ETIQUETAS_ROL = {
+  ADMIN: 'Admin',
+  USUARIO: 'Usuario',
+  CONDUCTOR: 'Conductor',
+  AUDITOR: 'Auditor',
+};
+
 function obtenerSesion() {
   try {
     const sesion = JSON.parse(localStorage.getItem(SESION_KEY));
@@ -41,6 +91,13 @@ function cerrarSesion() {
 function esAdmin() {
   const sesion = obtenerSesion();
   return !!sesion && sesion.usuario.rol === 'ADMIN';
+}
+
+function tienePermiso(recurso, accion) {
+  const sesion = obtenerSesion();
+  if (!sesion || !sesion.usuario) return false;
+  const permisos = sesion.usuario.permisos || PERMISOS_POR_ROL[sesion.usuario.rol] || {};
+  return Array.isArray(permisos[recurso]) && permisos[recurso].includes(accion);
 }
 
 /**

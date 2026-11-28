@@ -33,6 +33,18 @@ describe('US-015: Planificación automática de rutas', () => {
     expect(plan.rutas[0].peso_total_kg).toBe(70);
     expect(plan.rutas[0].ocupacion_pct).toBe(70);
     expect(plan.rutas[0].tiempo_estimado_min).toBeGreaterThan(0);
+    expect(plan.rutas[0].factor_altitud).toBe(1.12);
+    expect(plan.resumen.altitud_msnm).toBe(3250);
+    expect(plan.resumen.factor_altitud).toBe(1.12);
+  });
+
+  it('aplica penalización adicional por esfuerzo motriz cuando la ocupación supera el 75%', async () => {
+    prepararConsultas([pedido('a', 80)], [vehiculo]);
+    const plan = await optimizarRutasVRP();
+    expect(plan.rutas[0].ocupacion_pct).toBe(80);
+    expect(plan.rutas[0].factor_altitud).toBeCloseTo(1.176, 3);
+    expect(plan.rutas[0].consumo_estimado_gal).toBeGreaterThanOrEqual(0);
+    expect(plan.resumen.emisiones_totales_kg_co2).toBeGreaterThanOrEqual(0);
   });
 
   it('marca PLANIFICADO lo asignado y devuelve a REGISTRADO lo que ya no cabe', async () => {

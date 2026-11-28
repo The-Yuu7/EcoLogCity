@@ -1,9 +1,79 @@
 const crypto = require('crypto');
 
-const ROLES = { ADMIN: 'ADMIN', USUARIO: 'USUARIO' };
+const ROLES = {
+  ADMIN: 'ADMIN',
+  USUARIO: 'USUARIO',
+  CONDUCTOR: 'CONDUCTOR',
+  AUDITOR: 'AUDITOR',
+};
+
+const LISTA_ROLES = Object.values(ROLES);
+
+/**
+ * Matriz centralizada de permisos RBAC por recurso y operación CRUD:
+ *   leer | crear | editar | eliminar
+ */
+const PERMISOS_POR_ROL = {
+  [ROLES.ADMIN]: {
+    dashboard: ['leer'],
+    pedidos: ['leer', 'crear', 'editar', 'eliminar'],
+    vehiculos: ['leer', 'crear', 'editar', 'eliminar'],
+    rutas: ['leer', 'crear'],
+    usuarios: ['leer', 'crear', 'editar', 'eliminar'],
+    auditoria: ['leer'],
+    geocodificacion: ['leer'],
+    perfil: ['leer', 'editar'],
+  },
+  [ROLES.USUARIO]: {
+    dashboard: [],
+    pedidos: ['leer', 'crear', 'editar'],
+    vehiculos: ['leer'],
+    rutas: [],
+    usuarios: [],
+    auditoria: [],
+    geocodificacion: ['leer'],
+    perfil: ['leer', 'editar'],
+  },
+  [ROLES.CONDUCTOR]: {
+    dashboard: [],
+    pedidos: ['leer', 'editar'],
+    vehiculos: ['leer'],
+    rutas: ['leer'],
+    usuarios: [],
+    auditoria: [],
+    geocodificacion: ['leer'],
+    perfil: ['leer', 'editar'],
+  },
+  [ROLES.AUDITOR]: {
+    dashboard: ['leer'],
+    pedidos: ['leer'],
+    vehiculos: ['leer'],
+    rutas: ['leer'],
+    usuarios: [],
+    auditoria: ['leer'],
+    geocodificacion: [],
+    perfil: ['leer', 'editar'],
+  },
+};
+
+function obtenerPermisosDeRol(rol) {
+  return PERMISOS_POR_ROL[rol] || {};
+}
+
+function tienePermiso(rol, recurso, accion) {
+  const permisos = PERMISOS_POR_ROL[rol];
+  if (!permisos || !Array.isArray(permisos[recurso])) return false;
+  return permisos[recurso].includes(accion);
+}
+
+const DEFAULT_DEV_SECRET = 'ecologcity-jwt-secret-pfa-2026-production-key-huancayo';
 
 function getSecret() {
-  return process.env.JWT_SECRET || 'ecologcity-jwt-secret-pfa-2026-production-key-huancayo';
+  const secret = process.env.JWT_SECRET;
+  if (process.env.NODE_ENV === 'production' && (!secret || secret === DEFAULT_DEV_SECRET || secret.length < 16)) {
+    throw new Error('JWT_SECRET es obligatorio en producción y debe tener al menos 16 caracteres');
+  }
+  return secret || DEFAULT_DEV_SECRET;
 }
 
 function parseExpiresIn(value) {
@@ -79,6 +149,10 @@ function verifyToken(token) {
 
 module.exports = {
   ROLES,
+  LISTA_ROLES,
+  PERMISOS_POR_ROL,
+  obtenerPermisosDeRol,
+  tienePermiso,
   hashPassword,
   verifyPassword,
   signToken,

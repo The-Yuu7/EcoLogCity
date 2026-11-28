@@ -1,21 +1,32 @@
 const db = require('../config/db');
+const auditService = require('./auditService');
 const { z } = require('zod');
-const { ROLES, hashPassword, verifyPassword } = require('../utils/auth');
+const { ROLES, LISTA_ROLES, hashPassword, verifyPassword } = require('../utils/auth');
 
 const COLUMNAS_PUBLICAS = 'id, nombre_completo, email, rol, activo, created_at';
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const UsuarioSchema = z.object({
   nombre_completo: z.string().trim().min(3, 'El nombre es obligatorio'),
   email: z.string().trim().email('Ingrese un correo válido').transform(e => e.toLowerCase()),
   password: z.string().min(8, 'La contraseña debe tener al menos 8 caracteres'),
-  rol: z.enum([ROLES.ADMIN, ROLES.USUARIO]).default(ROLES.USUARIO),
+  rol: z.enum(LISTA_ROLES).default(ROLES.USUARIO),
 });
 
 const ActualizacionSchema = z.object({
-  rol: z.enum([ROLES.ADMIN, ROLES.USUARIO]).optional(),
+  nombre_completo: z.string().trim().min(3, 'El nombre es obligatorio').optional(),
+  email: z.string().trim().email('Ingrese un correo válido').transform(e => e.toLowerCase()).optional(),
+  password: z.string().min(8, 'La contraseña debe tener al menos 8 caracteres').optional(),
+  rol: z.enum(LISTA_ROLES).optional(),
   activo: z.boolean().optional(),
-}).refine(d => d.rol !== undefined || d.activo !== undefined, {
-  message: 'Indique el rol o el estado a actualizar',
+}).refine(d => (
+  d.nombre_completo !== undefined ||
+  d.email !== undefined ||
+  d.password !== undefined ||
+  d.rol !== undefined ||
+  d.activo !== undefined
+), {
+  message: 'Indique al menos un dato (nombre, correo, contraseña, rol o estado) a actualizar',
 });
 
 /**
@@ -33,35 +44,99 @@ async function listarUsuarios() {
   return result.rows;
 }
 
-async function crearUsuario(datos) {
+async function crearUsuario(datos, solicitante = null, ipOrigen = null) {
   const u = UsuarioSchema.parse(datos);
-  const result = await db.query(
-    `INSERT INTO usuarios (nombre_completo, email, password_hash, rol)
-     VALUES ($1, $2, $3, $4) RETURNING ${COLUMNAS_PUBLICAS};`,
-    [u.nombre_completo, u.email, hashPassword(u.password), u.rol]
+  return auditService.ejecutarConAuditoria(
+    async (client) => {
+      const result = await client.query(
+        `INSERT INTO usuarios (nombre_completo, email, password_hash, rol)
+         VALUES ($1, $2, $3, $4) RETURNING ${COLUMNAS_PUBLICAS};`,
+        [u.nombre_completo, u.email, hashPassword(u.password), u.rol]
+      );
+      return result.rows[0];
+    },
+    (creado) => ({
+      usuarioId: solicitante ? solicitante.id : null,
+      usuarioEmail: solicitante ? solicitante.email : null,
+      evento: 'USUARIO_CREADO',
+      recurso: 'usuarios',
+      recursoId: creado.id,
+      resultado: 'EXITO',
+      ipOrigen,
+      detalles: { usuario_creado_email: creado.email, rol: creado.rol },
+    })
   );
-  return result.rows[0];
 }
 
 /**
  * Cambia el rol o activa/desactiva una cuenta.
  * Un administrador no puede quitarse a sí mismo el rol ni desactivar su propia cuenta.
  */
-async function actualizarUsuario(id, datos, solicitante) {
+async function actualizarUsuario(id, datos, solicitante, ipOrigen = null) {
   const cambios = ActualizacionSchema.parse(datos);
-  if (solicitante && solicitante.id === id && (cambios.activo === false || cambios.rol === ROLES.USUARIO)) {
+  if (solicitante && solicitante.id === id && (cambios.activo === false || (cambios.rol && cambios.rol !== ROLES.ADMIN))) {
     const error = new Error('No puede desactivar ni quitar el rol de administrador a su propia cuenta');
     error.status = 400;
     throw error;
   }
+  if (!UUID_REGEX.test(id)) return null;
 
-  const result = await db.query(
-    `UPDATE usuarios
-     SET rol = COALESCE($2, rol), activo = COALESCE($3, activo)
-     WHERE id = $1 RETURNING ${COLUMNAS_PUBLICAS};`,
-    [id, cambios.rol ?? null, cambios.activo ?? null]
+  return auditService.ejecutarConAuditoria(
+    async (client) => {
+      const result = await client.query(
+        `UPDATE usuarios
+         SET nombre_completo = COALESCE($2, nombre_completo),
+             email = COALESCE($3, email),
+             password_hash = COALESCE($4, password_hash),
+             rol = COALESCE($5, rol),
+             activo = COALESCE($6, activo)
+         WHERE id = $1 RETURNING ${COLUMNAS_PUBLICAS};`,
+        [
+          id,
+          cambios.nombre_completo ?? null,
+          cambios.email ?? null,
+          cambios.password ? hashPassword(cambios.password) : null,
+          cambios.rol ?? null,
+          cambios.activo ?? null,
+        ]
+      );
+      return result.rows[0] || null;
+    },
+    (actualizado) => (actualizado ? {
+      usuarioId: solicitante ? solicitante.id : null,
+      usuarioEmail: solicitante ? solicitante.email : null,
+      evento: 'USUARIO_ACTUALIZADO',
+      recurso: 'usuarios',
+      recursoId: actualizado.id,
+      resultado: 'EXITO',
+      ipOrigen,
+      detalles: { rol: actualizado.rol, activo: actualizado.activo, cambio_clave: Boolean(cambios.password) },
+    } : null)
   );
-  return result.rows[0] || null;
+}
+
+async function eliminarUsuario(id, solicitante, ipOrigen = null) {
+  if (solicitante && solicitante.id === id) {
+    throw errorConEstado('No puede eliminar su propia cuenta de administrador', 400);
+  }
+  if (!UUID_REGEX.test(id)) return null;
+
+  return auditService.ejecutarConAuditoria(
+    async (client) => {
+      const result = await client.query(`DELETE FROM usuarios WHERE id = $1 RETURNING ${COLUMNAS_PUBLICAS};`, [id]);
+      return result.rows[0] || null;
+    },
+    (eliminado) => (eliminado ? {
+      usuarioId: solicitante ? solicitante.id : null,
+      usuarioEmail: solicitante ? solicitante.email : null,
+      evento: 'USUARIO_ELIMINADO',
+      recurso: 'usuarios',
+      recursoId: eliminado.id,
+      resultado: 'EXITO',
+      ipOrigen,
+      detalles: { usuario_eliminado_email: eliminado.email, rol: eliminado.rol },
+    } : null)
+  );
 }
 
 // Perfil propio (US-016): nombre, correo y contraseña.
@@ -89,27 +164,41 @@ async function obtenerPerfil(id) {
   return result.rows[0] || null;
 }
 
-async function actualizarPerfil(id, datos) {
+async function actualizarPerfil(id, datos, ipOrigen = null) {
   const cambios = PerfilSchema.parse(datos);
 
-  const actual = await db.query('SELECT id, email, password_hash FROM usuarios WHERE id = $1 AND activo = true', [id]);
-  if (!actual.rows[0]) throw errorConEstado('Perfil no encontrado', 404);
+  return auditService.ejecutarConAuditoria(
+    async (client) => {
+      const actual = await client.query('SELECT id, email, password_hash FROM usuarios WHERE id = $1 AND activo = true', [id]);
+      if (!actual.rows[0]) throw errorConEstado('Perfil no encontrado', 404);
 
-  const emailCambia = cambios.email && cambios.email !== actual.rows[0].email;
-  if ((emailCambia || cambios.password_nueva) && !verifyPassword(cambios.password_actual, actual.rows[0].password_hash)) {
-    throw errorConEstado('La contraseña actual no es correcta', 400);
-  }
+      const emailCambia = cambios.email && cambios.email !== actual.rows[0].email;
+      if ((emailCambia || cambios.password_nueva) && !verifyPassword(cambios.password_actual, actual.rows[0].password_hash)) {
+        throw errorConEstado('La contraseña actual no es correcta', 400);
+      }
 
-  const result = await db.query(
-    `UPDATE usuarios
-     SET nombre_completo = COALESCE($2, nombre_completo),
-         email = COALESCE($3, email),
-         password_hash = COALESCE($4, password_hash)
-     WHERE id = $1 RETURNING ${COLUMNAS_PUBLICAS};`,
-    [id, cambios.nombre_completo ?? null, emailCambia ? cambios.email : null,
-      cambios.password_nueva ? hashPassword(cambios.password_nueva) : null]
+      const result = await client.query(
+        `UPDATE usuarios
+         SET nombre_completo = COALESCE($2, nombre_completo),
+             email = COALESCE($3, email),
+             password_hash = COALESCE($4, password_hash)
+         WHERE id = $1 RETURNING ${COLUMNAS_PUBLICAS};`,
+        [id, cambios.nombre_completo ?? null, emailCambia ? cambios.email : null,
+          cambios.password_nueva ? hashPassword(cambios.password_nueva) : null]
+      );
+      return result.rows[0];
+    },
+    (perfil) => ({
+      usuarioId: perfil.id,
+      usuarioEmail: perfil.email,
+      evento: 'PERFIL_ACTUALIZADO',
+      recurso: 'perfil',
+      recursoId: perfil.id,
+      resultado: 'EXITO',
+      ipOrigen,
+      detalles: { cambio_clave: Boolean(cambios.password_nueva), cambio_correo: Boolean(cambios.email) },
+    })
   );
-  return result.rows[0];
 }
 
 module.exports = {
@@ -117,7 +206,9 @@ module.exports = {
   obtenerPerfil,
   actualizarPerfil,
   UsuarioSchema,
+  ActualizacionSchema,
   listarUsuarios,
   crearUsuario,
   actualizarUsuario,
+  eliminarUsuario,
 };

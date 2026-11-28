@@ -1,10 +1,14 @@
 const db = require('../config/db');
 const { geocodificarDireccion } = require('./geocodingService');
+const auditService = require('./auditService');
 const { z } = require('zod');
 const { ROLES } = require('../utils/auth');
 
-// Esquema de validación para registro de pedidos
-const PedidoSchema = z.object({
+const ESTADOS_PEDIDO = ['REGISTRADO', 'PLANIFICADO', 'EN_RUTA', 'ENTREGADO', 'CANCELADO'];
+const ESTADOS_CONDUCTOR = ['EN_RUTA', 'ENTREGADO'];
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const PedidoBaseSchema = z.object({
   cliente_nombre: z.string().min(2, 'El nombre del cliente es obligatorio'),
   cliente_telefono: z.string().optional(),
   cliente_email: z.string().email().optional().or(z.literal('')),
@@ -20,19 +24,28 @@ const PedidoSchema = z.object({
   tiempo_servicio_min: z.number().int().positive().default(10),
   prioridad: z.number().int().min(1).max(5).default(1),
   observaciones: z.string().optional(),
-}).refine(data => {
+});
+
+// Esquema de validación para registro de pedidos
+const PedidoSchema = PedidoBaseSchema.refine(data => {
   return data.ventana_fin > data.ventana_inicio;
 }, {
   message: 'La ventana de fin debe ser posterior a la ventana de inicio',
   path: ['ventana_fin'],
 });
 
+const PedidoActualizacionSchema = PedidoBaseSchema.partial().extend({
+  estado: z.enum(ESTADOS_PEDIDO).optional(),
+}).refine(d => Object.keys(d).length > 0, {
+  message: 'Indique al menos un campo para actualizar el pedido',
+});
+
 /**
- * Agrega el filtro de propietario cuando el usuario no es administrador.
- * El administrador ve el directorio general; el usuario solo sus pedidos.
+ * Agrega el filtro de propietario cuando el usuario es operador estándar (USUARIO).
+ * ADMIN, AUDITOR y CONDUCTOR consultan el directorio general según su nivel CRUD.
  */
 function filtroPropietario(usuario, params, alias = 'p') {
-  if (!usuario || usuario.rol === ROLES.ADMIN) return '';
+  if (!usuario || usuario.rol !== ROLES.USUARIO) return '';
   params.push(usuario.id);
   return ` AND ${alias}.usuario_id = $${params.length}`;
 }
@@ -40,7 +53,7 @@ function filtroPropietario(usuario, params, alias = 'p') {
 /**
  * Registra un nuevo pedido con geocodificación automática si no se envían coordenadas
  */
-async function crearPedido(datos, usuario = null) {
+async function crearPedido(datos, usuario = null, ipOrigen = null) {
   const validado = PedidoSchema.parse(datos);
 
   let lat = validado.latitud;
@@ -104,8 +117,22 @@ async function crearPedido(datos, usuario = null) {
     usuario ? usuario.id : null,
   ];
 
-  const result = await db.query(query, values);
-  const pedidoCreado = result.rows[0];
+  const pedidoCreado = await auditService.ejecutarConAuditoria(
+    async (client) => {
+      const result = await client.query(query, values);
+      return result.rows[0];
+    },
+    (pedido) => ({
+      usuarioId: usuario ? usuario.id : null,
+      usuarioEmail: usuario ? usuario.email : null,
+      evento: 'PEDIDO_CREADO',
+      recurso: 'pedidos',
+      recursoId: pedido.id,
+      resultado: 'EXITO',
+      ipOrigen,
+      detalles: { codigo_seguimiento: pedido.codigo_seguimiento, distrito: pedido.distrito },
+    })
+  );
 
   return {
     pedido: pedidoCreado,
@@ -218,10 +245,76 @@ async function obtenerPedidoPorId(id, usuario = null) {
   return result.rows[0] || null;
 }
 
+async function actualizarPedido(id, datos, usuario = null, ipOrigen = null) {
+  const cambios = PedidoActualizacionSchema.parse(datos);
+  if (!UUID_REGEX.test(id)) return null;
+
+  if (usuario && usuario.rol === ROLES.CONDUCTOR) {
+    const camposPermitidos = Object.keys(cambios).every(k => k === 'estado' || k === 'observaciones');
+    if (!camposPermitidos || (cambios.estado && !ESTADOS_CONDUCTOR.includes(cambios.estado))) {
+      const error = new Error('El rol CONDUCTOR solo puede actualizar el estado de entrega (EN_RUTA o ENTREGADO) y observaciones');
+      error.status = 403;
+      throw error;
+    }
+  }
+
+  return auditService.ejecutarConAuditoria(
+    async (client) => {
+      const checkParams = [id];
+      const checkQuery = `SELECT * FROM pedidos p WHERE p.id = $1${filtroPropietario(usuario, checkParams)};`;
+      const actualRes = await client.query(checkQuery, checkParams);
+      const actual = actualRes.rows[0];
+      if (!actual) return null;
+
+      const nuevaInicio = cambios.ventana_inicio || actual.ventana_inicio;
+      const nuevaFin = cambios.ventana_fin || actual.ventana_fin;
+      if (String(nuevaFin).slice(0, 5) <= String(nuevaInicio).slice(0, 5)) {
+        const error = new Error('La ventana de fin debe ser posterior a la ventana de inicio');
+        error.status = 400;
+        throw error;
+      }
+
+      const camposMapeables = [
+        'cliente_nombre', 'cliente_telefono', 'cliente_email', 'direccion_texto', 'distrito',
+        'referencia', 'latitud', 'longitud', 'peso_kg', 'volumen_m3',
+        'ventana_inicio', 'ventana_fin', 'tiempo_servicio_min', 'prioridad', 'estado', 'observaciones',
+      ];
+      const sets = ['updated_at = CURRENT_TIMESTAMP'];
+      const vals = [id];
+
+      for (const campo of camposMapeables) {
+        if (cambios[campo] !== undefined) {
+          vals.push(cambios[campo] === '' ? null : cambios[campo]);
+          sets.push(`${campo} = $${vals.length}`);
+        }
+      }
+
+      const updateQuery = `UPDATE pedidos SET ${sets.join(', ')} WHERE id = $1 RETURNING *;`;
+      const res = await client.query(updateQuery, vals);
+      return res.rows[0] || null;
+    },
+    (actualizado) => (actualizado ? {
+      usuarioId: usuario ? usuario.id : null,
+      usuarioEmail: usuario ? usuario.email : null,
+      evento: 'PEDIDO_ACTUALIZADO',
+      recurso: 'pedidos',
+      recursoId: actualizado.id,
+      resultado: 'EXITO',
+      ipOrigen,
+      detalles: {
+        codigo_seguimiento: actualizado.codigo_seguimiento,
+        estado: actualizado.estado,
+        campos_editados: Object.keys(cambios),
+      },
+    } : null)
+  );
+}
+
 /**
  * Elimina o cancela un pedido
  */
-async function cancelarPedido(id, usuario = null) {
+async function cancelarPedido(id, usuario = null, ipOrigen = null) {
+  if (!UUID_REGEX.test(id)) return null;
   const params = [id];
   const query = `
     UPDATE pedidos p
@@ -229,15 +322,55 @@ async function cancelarPedido(id, usuario = null) {
     WHERE p.id = $1${filtroPropietario(usuario, params)}
     RETURNING *;
   `;
-  const result = await db.query(query, params);
-  return result.rows[0] || null;
+  return auditService.ejecutarConAuditoria(
+    async (client) => {
+      const result = await client.query(query, params);
+      return result.rows[0] || null;
+    },
+    (cancelado) => (cancelado ? {
+      usuarioId: usuario ? usuario.id : null,
+      usuarioEmail: usuario ? usuario.email : null,
+      evento: 'PEDIDO_CANCELADO',
+      recurso: 'pedidos',
+      recursoId: cancelado.id,
+      resultado: 'EXITO',
+      ipOrigen,
+      detalles: { codigo_seguimiento: cancelado.codigo_seguimiento, distrito: cancelado.distrito },
+    } : null)
+  );
+}
+
+/**
+ * Eliminación física de un pedido (solo ADMIN)
+ */
+async function eliminarPedido(id, usuario = null, ipOrigen = null) {
+  if (!UUID_REGEX.test(id)) return null;
+  return auditService.ejecutarConAuditoria(
+    async (client) => {
+      const result = await client.query('DELETE FROM pedidos WHERE id = $1 RETURNING *;', [id]);
+      return result.rows[0] || null;
+    },
+    (eliminado) => (eliminado ? {
+      usuarioId: usuario ? usuario.id : null,
+      usuarioEmail: usuario ? usuario.email : null,
+      evento: 'PEDIDO_ELIMINADO',
+      recurso: 'pedidos',
+      recursoId: eliminado.id,
+      resultado: 'EXITO',
+      ipOrigen,
+      detalles: { codigo_seguimiento: eliminado.codigo_seguimiento, cliente: eliminado.cliente_nombre },
+    } : null)
+  );
 }
 
 module.exports = {
   PedidoSchema,
+  PedidoActualizacionSchema,
   crearPedido,
   listarPedidos,
   obtenerEstadisticasPedidos,
   obtenerPedidoPorId,
+  actualizarPedido,
   cancelarPedido,
+  eliminarPedido,
 };

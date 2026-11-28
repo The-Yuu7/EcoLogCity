@@ -87,4 +87,53 @@ test.describe('Disponibilidad, Manejo de Códigos HTTP y Resiliencia de Red', ()
     await expect(page).toHaveURL(/.*login\.html/);
   });
 
+  test('TC-RES-05: Bloqueo por Rate Limiting (HTTP 429) y mensaje de espera en login.html (US-010)', async ({ page }, testInfo) => {
+    const emailPrueba = `fuerza-bruta-${testInfo.project.name}@ecologcity.pe`;
+
+    await page.goto('/login.html');
+    await page.evaluate(() => localStorage.clear());
+    await page.goto('/login.html');
+
+    await page.fill('#email', emailPrueba);
+    await page.fill('#password', 'ClaveIncorrecta123!');
+
+    // 5 intentos fallidos consecutivos (HTTP 401)
+    for (let i = 1; i <= 5; i++) {
+      const [res] = await Promise.all([
+        page.waitForResponse(r => r.url().includes('/api/v1/auth/login')),
+        page.click('#btn-login'),
+      ]);
+      expect(res.status()).toBe(401);
+    }
+
+    // El 6to intento debe recibir HTTP 429 y mostrar tiempo de espera en la interfaz
+    const [resBloqueo] = await Promise.all([
+      page.waitForResponse(r => r.url().includes('/api/v1/auth/login')),
+      page.click('#btn-login'),
+    ]);
+    expect(resBloqueo.status()).toBe(429);
+
+    const alertError = page.locator('#login-error');
+    await expect(alertError).toBeVisible({ timeout: 5000 });
+    await expect(alertError).toContainText(/espere/i);
+    await expect(page.locator('#btn-login')).toBeDisabled();
+  });
+
+  test('TC-RES-06: Estabilidad ante ráfaga concurrente en /api/v1/auth/login (US-010)', async ({ request }, testInfo) => {
+    const ipSimulada = `203.0.113.${10 + testInfo.parallelIndex + testInfo.project.name.length}`;
+    const rafaga = Array.from({ length: 12 }, () =>
+      request.post('/api/v1/auth/login', {
+        headers: { 'X-Forwarded-For': ipSimulada },
+        data: { email: 'rafaga@ecologcity.pe', password: 'ClaveIncorrecta!' },
+      })
+    );
+    const respuestas = await Promise.all(rafaga);
+    const statuses = respuestas.map(r => r.status());
+    expect(statuses.every(s => s === 401 || s === 429)).toBe(true);
+    expect(statuses.some(s => s === 429)).toBe(true);
+
+    const health = await request.get('/api/v1/health');
+    expect(health.status()).toBe(200);
+  });
+
 });

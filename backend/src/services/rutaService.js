@@ -1,5 +1,11 @@
 const { pool } = require('../config/db');
 
+// Corrección barométrica para Huancayo (3,250 msnm): +12% consumo diésel según RN-002
+const ALTITUD_HUANCAYO_MSNM = 3250;
+const FACTOR_ALTITUD = 1.12;
+const FACTOR_CO2_DIESEL = 2.68;
+const FACTOR_CO2_GNV = 2.01;
+
 // Función para calcular distancia Haversine entre dos puntos
 function calcularDistancia(lat1, lon1, lat2, lon2) {
     const R = 6371; // Radio de la Tierra en km
@@ -99,8 +105,9 @@ async function optimizarRutasVRP() {
     // Filtrar rutas vacías
     const rutasFinales = rutasAsignadas.filter(r => r.paradas.length > 0);
 
-    // Sumar distancia de retorno al almacén y totales de carga por ruta
+    // Sumar distancia de retorno al almacén, totales de carga y penalización barométrica (3,250 msnm)
     let distanciaTotal = 0;
+    let emisionesTotales = 0;
     rutasFinales.forEach(ruta => {
         const distRetorno = calcularDistancia(ruta.ubicacion_actual.lat, ruta.ubicacion_actual.lon, ALMACEN.lat, ALMACEN.lon);
         ruta.distancia_estimada_km = parseFloat((ruta.distancia_estimada_km + distRetorno).toFixed(2));
@@ -112,12 +119,22 @@ async function optimizarRutasVRP() {
         ruta.ocupacion_pct = Math.round((ruta.peso_total_kg / capacidadKg) * 100);
         // Tiempo estimado: 25 km/h promedio urbano + tiempo de servicio de 10 min por parada
         ruta.tiempo_estimado_min = Math.round((ruta.distancia_estimada_km / 25) * 60 + ruta.paradas.length * 10);
+
+        const consumoBase = parseFloat(ruta.vehiculo.consumo_gal_km) || 0.12;
+        const factorEmision = ruta.vehiculo.tipo_combustible === 'GNV' ? FACTOR_CO2_GNV : FACTOR_CO2_DIESEL;
+        // Penalización por altitud (3,250 msnm) y esfuerzo adicional por alta carga (> 75% ocupación)
+        const factorPendienteCarga = ruta.ocupacion_pct > 75 ? 1.05 : 1.0;
+        const factorTotal = parseFloat((FACTOR_ALTITUD * factorPendienteCarga).toFixed(4));
+        ruta.factor_altitud = factorTotal;
+        ruta.consumo_estimado_gal = parseFloat((ruta.distancia_estimada_km * consumoBase * factorTotal).toFixed(2));
+        ruta.emisiones_kg_co2 = parseFloat((ruta.consumo_estimado_gal * factorEmision).toFixed(2));
+        emisionesTotales += ruta.emisiones_kg_co2;
     });
 
-    // Métricas Green VRP
+    // Métricas Green VRP (incluyendo corrección barométrica de Huancayo 3,250 msnm)
     const distanciaNoOptima = pedidos.length * 8.5; // Suposición de 8.5 km por cada pedido sin agrupar
     const ahorroKm = Math.max(0, distanciaNoOptima - distanciaTotal);
-    const emisionesEvitadas = (ahorroKm * 0.12) * 2.68; // asumiendo 0.12 gal/km = 0.45 L/km
+    const emisionesEvitadas = (ahorroKm * 0.12 * FACTOR_ALTITUD) * FACTOR_CO2_DIESEL;
 
     // Sincronizar estados: los pedidos asignados quedan PLANIFICADO y los que ya no caben vuelven a REGISTRADO
     const asignados = [];
@@ -147,6 +164,9 @@ async function optimizarRutasVRP() {
             distancia_total_km: parseFloat(distanciaTotal.toFixed(2)),
             ahorro_estimado_km: parseFloat(ahorroKm.toFixed(2)),
             emisiones_evitadas_kg_co2: parseFloat(emisionesEvitadas.toFixed(2)),
+            emisiones_totales_kg_co2: parseFloat(emisionesTotales.toFixed(2)),
+            altitud_msnm: ALTITUD_HUANCAYO_MSNM,
+            factor_altitud: FACTOR_ALTITUD,
             pedidos_asignados: pedidos.length - pedidosSinAsignar.length,
             pedidos_sin_asignar: pedidosSinAsignar.length
         }

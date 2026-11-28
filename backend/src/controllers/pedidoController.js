@@ -1,10 +1,11 @@
 const pedidoService = require('../services/pedidoService');
+const auditService = require('../services/auditService');
 const { ZodError } = require('zod');
 const { planificarAutomaticamente } = require('../services/rutaService');
 
 async function handleCrearPedido(req, res) {
   try {
-    const resultado = await pedidoService.crearPedido(req.body, req.usuario);
+    const resultado = await pedidoService.crearPedido(req.body, req.usuario, auditService.obtenerIpCliente(req));
     // Las rutas se replanifican solas con cada pedido nuevo (US-015)
     await planificarAutomaticamente('pedido registrado');
     const pedido = await pedidoService.obtenerPedidoPorId(resultado.pedido.id) || resultado.pedido;
@@ -86,9 +87,42 @@ async function handleObtenerPedidoPorId(req, res) {
   }
 }
 
+async function handleActualizarPedido(req, res) {
+  try {
+    const actualizado = await pedidoService.actualizarPedido(
+      req.params.id,
+      req.body,
+      req.usuario,
+      auditService.obtenerIpCliente(req)
+    );
+    if (!actualizado) {
+      return res.status(404).json({ ok: false, error: 'Pedido no encontrado' });
+    }
+    await planificarAutomaticamente('pedido actualizado');
+    const pedido = await pedidoService.obtenerPedidoPorId(actualizado.id, req.usuario) || actualizado;
+    return res.status(200).json({
+      ok: true,
+      mensaje: 'Pedido actualizado correctamente',
+      data: pedido,
+    });
+  } catch (error) {
+    if (error instanceof ZodError) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Error de validación de datos',
+        detalles: error.errors.map(e => ({ campo: e.path.join('.'), mensaje: e.message })),
+      });
+    }
+    return res.status(error.status || 500).json({
+      ok: false,
+      error: error.message || 'Error al actualizar el pedido',
+    });
+  }
+}
+
 async function handleCancelarPedido(req, res) {
   try {
-    const cancelado = await pedidoService.cancelarPedido(req.params.id, req.usuario);
+    const cancelado = await pedidoService.cancelarPedido(req.params.id, req.usuario, auditService.obtenerIpCliente(req));
     if (!cancelado) {
       return res.status(404).json({
         ok: false,
@@ -109,10 +143,35 @@ async function handleCancelarPedido(req, res) {
   }
 }
 
+async function handleEliminarPedido(req, res) {
+  try {
+    const eliminado = await pedidoService.eliminarPedido(req.params.id, req.usuario, auditService.obtenerIpCliente(req));
+    if (!eliminado) {
+      return res.status(404).json({
+        ok: false,
+        error: 'Pedido no encontrado para eliminar',
+      });
+    }
+    await planificarAutomaticamente('pedido eliminado');
+    return res.status(200).json({
+      ok: true,
+      mensaje: 'Pedido eliminado definitivamente',
+      data: eliminado,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      ok: false,
+      error: error.message,
+    });
+  }
+}
+
 module.exports = {
   handleCrearPedido,
   handleListarPedidos,
   handleObtenerStats,
   handleObtenerPedidoPorId,
+  handleActualizarPedido,
   handleCancelarPedido,
+  handleEliminarPedido,
 };

@@ -53,6 +53,9 @@ jobs:
           echo "✅ PostgreSQL listo. Aplicando migraciones y semillas..."
           PGPASSWORD=postgrespassword psql -h localhost -U postgres -d ecologcity_db -f database/migrations/001_init_postgis_schema.sql
           PGPASSWORD=postgrespassword psql -h localhost -U postgres -d ecologcity_db -f database/migrations/002_usuarios_roles.sql
+          PGPASSWORD=postgrespassword psql -h localhost -U postgres -d ecologcity_db -f database/migrations/003_indices_green_it.sql
+          PGPASSWORD=postgrespassword psql -h localhost -U postgres -d ecologcity_db -f database/migrations/004_audit_log.sql
+          PGPASSWORD=postgrespassword psql -h localhost -U postgres -d ecologcity_db -f database/migrations/005_rbac_roles_permisos.sql
           PGPASSWORD=postgrespassword psql -h localhost -U postgres -d ecologcity_db -f database/seeds/001_seed_pedidos_huancayo.sql
           PGPASSWORD=postgrespassword psql -h localhost -U postgres -d ecologcity_db -f database/seeds/002_seed_usuarios.sql
 

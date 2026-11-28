@@ -1,6 +1,6 @@
 const db = require('../config/db');
 const { z } = require('zod');
-const { verifyPassword, signToken } = require('../utils/auth');
+const { ROLES, verifyPassword, signToken, obtenerPermisosDeRol } = require('../utils/auth');
 const { autoMigrate } = require('../scripts/autoMigrate');
 
 const LoginSchema = z.object({
@@ -23,8 +23,26 @@ const USUARIO_PRUEBA = {
   nombre: 'Operador Despachador',
   email: 'usuario@ecologcity.pe',
   password: 'Usuario2026!',
-  rol: 'USUARIO',
+  rol: ROLES.USUARIO,
 };
+
+const CONDUCTOR_PRUEBA = {
+  id: '00000000-0000-4000-8000-000000000003',
+  nombre: 'Carlos Mendoza (Conductor)',
+  email: 'conductor@ecologcity.pe',
+  password: 'Conductor2026!',
+  rol: ROLES.CONDUCTOR,
+};
+
+const AUDITOR_PRUEBA = {
+  id: '00000000-0000-4000-8000-000000000004',
+  nombre: 'Elena Quispe (Auditora Externa)',
+  email: 'auditor@ecologcity.pe',
+  password: 'Auditor2026!',
+  rol: ROLES.AUDITOR,
+};
+
+const CUENTAS_CONTINGENCIA = [ADMIN_PRUEBA, USUARIO_PRUEBA, CONDUCTOR_PRUEBA, AUDITOR_PRUEBA];
 
 function sesionDe(publico) {
   return {
@@ -34,6 +52,7 @@ function sesionDe(publico) {
       nombre: publico.nombre,
       email: publico.email,
       rol: publico.rol,
+      permisos: obtenerPermisosDeRol(publico.rol),
     },
   };
 }
@@ -86,11 +105,11 @@ async function iniciarSesion(datos) {
 
   // Respaldo de contingencia: si la BD no contiene aún los registros o falló la conexión,
   // validar con las cuentas oficiales del sistema para garantizar disponibilidad continua
-  if (correoLower === ADMIN_PRUEBA.email && password === ADMIN_PRUEBA.password) {
-    return sesionDe(ADMIN_PRUEBA);
-  }
-  if (correoLower === USUARIO_PRUEBA.email && password === USUARIO_PRUEBA.password) {
-    return sesionDe(USUARIO_PRUEBA);
+  const cuentaRespaldo = CUENTAS_CONTINGENCIA.find(
+    c => c.email === correoLower && c.password === password
+  );
+  if (cuentaRespaldo) {
+    return sesionDe(cuentaRespaldo);
   }
 
   return null;
@@ -99,6 +118,8 @@ async function iniciarSesion(datos) {
 module.exports = {
   ADMIN_PRUEBA,
   USUARIO_PRUEBA,
+  CONDUCTOR_PRUEBA,
+  AUDITOR_PRUEBA,
   LoginSchema,
   iniciarSesion,
 };

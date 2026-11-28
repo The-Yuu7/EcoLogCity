@@ -78,9 +78,25 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('input-buscar').addEventListener('input', filtrarYRenderizarTabla);
   document.getElementById('filtro-distrito').addEventListener('change', filtrarYRenderizarTabla);
 
-  // Registro de vehículos y usuarios (solo administrador)
+  // Registro de vehículos y usuarios (según permisos RBAC)
   document.getElementById('form-vehiculo').addEventListener('submit', registrarVehiculo);
   document.getElementById('form-usuario').addEventListener('submit', registrarUsuario);
+
+  // Modales de edición CRUD y auditoría
+  document.getElementById('form-editar-pedido').addEventListener('submit', guardarEdicionPedido);
+  document.getElementById('btn-cerrar-modal-pedido').addEventListener('click', () => cerrarModal('modal-editar-pedido'));
+  document.getElementById('btn-cancelar-modal-pedido').addEventListener('click', () => cerrarModal('modal-editar-pedido'));
+
+  document.getElementById('form-editar-vehiculo').addEventListener('submit', guardarEdicionVehiculo);
+  document.getElementById('btn-cerrar-modal-vehiculo').addEventListener('click', () => cerrarModal('modal-editar-vehiculo'));
+  document.getElementById('btn-cancelar-modal-vehiculo').addEventListener('click', () => cerrarModal('modal-editar-vehiculo'));
+
+  document.getElementById('form-editar-usuario').addEventListener('submit', guardarEdicionUsuario);
+  document.getElementById('btn-cerrar-modal-usuario').addEventListener('click', () => cerrarModal('modal-editar-usuario'));
+  document.getElementById('btn-cancelar-modal-usuario').addEventListener('click', () => cerrarModal('modal-editar-usuario'));
+
+  document.getElementById('btn-refrescar-auditoria').addEventListener('click', cargarAuditoria);
+  document.getElementById('filtro-audit-resultado').addEventListener('change', cargarAuditoria);
 
   document.getElementById('btn-cerrar-sesion').addEventListener('click', cerrarSesion);
 
@@ -88,25 +104,43 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('btn-exportar-csv').addEventListener('click', exportarPedidosCSV);
 });
 
-const MODULOS = ['dashboard', 'pedidos', 'rutas', 'flota', 'usuarios', 'perfil'];
-// El dashboard y el directorio de rutas son vistas de supervisión: solo administrador (US-017)
-const MODULOS_SOLO_ADMIN = ['dashboard', 'rutas', 'usuarios'];
+const MODULOS = ['dashboard', 'pedidos', 'rutas', 'flota', 'usuarios', 'auditoria', 'perfil'];
+const MODULO_PERMISO = {
+  dashboard: ['dashboard', 'leer'],
+  pedidos: ['pedidos', 'leer'],
+  rutas: ['rutas', 'leer'],
+  flota: ['vehiculos', 'leer'],
+  usuarios: ['usuarios', 'leer'],
+  auditoria: ['auditoria', 'leer'],
+  perfil: ['perfil', 'leer'],
+};
 const TITULOS_MODULO = {
   dashboard: 'Dashboard',
   pedidos: 'Pedidos',
   rutas: 'Directorio de rutas',
   flota: 'Gestión de flota',
   usuarios: 'Usuarios',
+  auditoria: 'Auditoría',
   perfil: 'Mi perfil',
 };
 
+function cerrarModal(id) {
+  document.getElementById(id).classList.add('hidden');
+}
+
+function puedeVerModulo(nombre) {
+  const reqPermiso = MODULO_PERMISO[nombre];
+  if (!reqPermiso) return false;
+  return tienePermiso(reqPermiso[0], reqPermiso[1]);
+}
+
 /**
  * Muestra un módulo y oculta los demás. Un módulo desconocido o sin permiso abre
- * el módulo inicial del rol: Dashboard para el administrador, Pedidos para el usuario.
+ * el módulo inicial permitido para el rol.
  */
 function mostrarModulo(nombre) {
-  if (!MODULOS.includes(nombre) || (MODULOS_SOLO_ADMIN.includes(nombre) && !esAdmin())) {
-    nombre = esAdmin() ? 'dashboard' : 'pedidos';
+  if (!MODULOS.includes(nombre) || !puedeVerModulo(nombre)) {
+    nombre = tienePermiso('dashboard', 'leer') ? 'dashboard' : 'pedidos';
   }
   if (location.hash.slice(1) !== nombre) history.replaceState(null, '', `#${nombre}`);
 
@@ -126,6 +160,7 @@ function mostrarModulo(nombre) {
   if (nombre === 'flota') cargarFlota();
   if (nombre === 'usuarios') cargarUsuarios();
   if (nombre === 'rutas') cargarRutas();
+  if (nombre === 'auditoria') cargarAuditoria();
   if (nombre === 'perfil') cargarPerfil();
 }
 
@@ -202,17 +237,38 @@ const escaparHtml = (texto) => String(texto ?? '').replace(/[&<>"']/g, c => (
  */
 function aplicarPermisosDeRol(usuario) {
   const admin = usuario.rol === 'ADMIN';
+  const veDirectorioGeneral = usuario.rol !== 'USUARIO';
   document.getElementById('sesion-nombre').textContent = usuario.nombre;
 
   const rolBadge = document.getElementById('sesion-rol');
-  rolBadge.textContent = admin ? 'Admin' : 'Usuario';
-  rolBadge.classList.add(admin ? 'pastilla-navy' : 'pastilla-celeste');
+  rolBadge.textContent = ETIQUETAS_ROL[usuario.rol] || usuario.rol;
+  rolBadge.classList.remove('pastilla-navy', 'pastilla-celeste', 'pastilla-naranja', 'pastilla-suave');
+  if (admin) rolBadge.classList.add('pastilla-navy');
+  else if (usuario.rol === 'CONDUCTOR') rolBadge.classList.add('pastilla-naranja');
+  else if (usuario.rol === 'AUDITOR') rolBadge.classList.add('pastilla-suave');
+  else rolBadge.classList.add('pastilla-celeste');
 
   document.querySelectorAll('[data-solo-admin]').forEach(el => el.classList.toggle('hidden', !admin));
+  document.querySelectorAll('[data-permiso]').forEach(el => {
+    const [recurso, accion] = el.dataset.permiso.split(':');
+    el.classList.toggle('hidden', !tienePermiso(recurso, accion));
+  });
 
-  if (admin) {
+  const thRegistrado = document.getElementById('th-registrado-por');
+  if (thRegistrado) thRegistrado.classList.toggle('hidden', !veDirectorioGeneral);
+
+  const panelMapa = document.getElementById('panel-mapa-pedidos');
+  if (panelMapa) {
+    const puedeCrearPedidos = tienePermiso('pedidos', 'crear');
+    panelMapa.classList.toggle('lg:col-span-7', puedeCrearPedidos);
+    panelMapa.classList.toggle('lg:col-span-12', !puedeCrearPedidos);
+  }
+
+  if (veDirectorioGeneral) {
     document.getElementById('titulo-directorio').textContent = 'Directorio general de pedidos';
-    document.getElementById('subtitulo-directorio').textContent = 'Pedidos registrados por todos los usuarios, listos para el motor de optimización';
+    document.getElementById('subtitulo-directorio').textContent = admin
+      ? 'Pedidos registrados por todos los usuarios, listos para el motor de optimización'
+      : 'Vista operativa de pedidos del sistema según los permisos de su rol';
   }
 }
 
@@ -632,8 +688,12 @@ function colorPrioridad(prioridad) {
   return MARCA.navy;
 }
 
-// El directorio general del administrador tiene la columna "Registrado por"
-const columnasTabla = () => (esAdmin() ? 10 : 9);
+// El directorio general (ADMIN, CONDUCTOR, AUDITOR) incluye la columna "Registrado por"
+const veDirectorioGeneral = () => {
+  const sesion = obtenerSesion();
+  return !!sesion && sesion.usuario.rol !== 'USUARIO';
+};
+const columnasTabla = () => (veDirectorioGeneral() ? 10 : 9);
 
 // Pastillas de estado: celeste en proceso, navy entregado (como "In Transit" / "Delivered")
 const ESTILOS_ESTADO = {
@@ -690,17 +750,21 @@ function filtrarYRenderizarTabla() {
     const nombrePrioridad = { 1: 'Baja', 2: 'Normal', 3: 'Media', 4: 'Alta', 5: 'Crítica' }[p.prioridad] || 'Normal';
     const prioridadBadge = `<span class="inline-flex items-center gap-1.5 text-slate-700"><span class="w-2 h-2 rounded-full" style="background:${colorPrioridad(p.prioridad)}"></span>${nombrePrioridad}</span>`;
 
+    const puedeEditar = tienePermiso('pedidos', 'editar');
+    const puedeEliminar = tienePermiso('pedidos', 'eliminar');
+    const esConductor = obtenerSesion()?.usuario?.rol === 'CONDUCTOR';
+
     tr.innerHTML = `
       <td class="py-3 px-3.5 font-mono font-medium text-slate-900 text-xs">${p.codigo_seguimiento}</td>
       <td class="py-3 px-3.5">
-        <div class="font-medium text-slate-900 text-xs">${p.cliente_nombre}</div>
-        <div class="text-[11px] text-slate-400">${p.cliente_telefono || 'Sin teléfono'}</div>
+        <div class="font-medium text-slate-900 text-xs">${escaparHtml(p.cliente_nombre)}</div>
+        <div class="text-[11px] text-slate-400">${escaparHtml(p.cliente_telefono || 'Sin teléfono')}</div>
       </td>
-      ${esAdmin() ? `<td class="py-3 px-3.5 text-slate-700">${p.registrado_por || '<span class="text-slate-400 italic">Sin asignar</span>'}</td>` : ''}
+      ${veDirectorioGeneral() ? `<td class="py-3 px-3.5 text-slate-700">${escaparHtml(p.registrado_por) || '<span class="text-slate-400 italic">Sin asignar</span>'}</td>` : ''}
       <td class="py-3 px-3.5">
-        <div class="text-slate-800 font-medium">${p.direccion_texto}</div>
-        <div class="text-[11px] text-slate-500">${p.distrito}</div>
-        ${p.referencia ? `<div class="text-[10px] text-slate-400 italic">Ref: ${p.referencia}</div>` : ''}
+        <div class="text-slate-800 font-medium">${escaparHtml(p.direccion_texto)}</div>
+        <div class="text-[11px] text-slate-500">${escaparHtml(p.distrito)}</div>
+        ${p.referencia ? `<div class="text-[10px] text-slate-400 italic">Ref: ${escaparHtml(p.referencia)}</div>` : ''}
       </td>
       <td class="py-3 px-3.5 font-mono text-[11px] text-slate-500">
         <div>${parseFloat(p.latitud).toFixed(5)}</div>
@@ -716,15 +780,23 @@ function filtrarYRenderizarTabla() {
       </td>
       <td class="py-3 px-3.5">${prioridadBadge}</td>
       <td class="py-3 px-3.5">${estadoBadge}</td>
-      <td class="py-3 px-3.5 text-right space-x-1.5 whitespace-nowrap">
+      <td class="py-3 px-3.5 text-right space-x-1 whitespace-nowrap">
         <button class="boton-icono" title="Ver en el mapa" aria-label="Ver en el mapa" onclick="centrarEnMapa('${p.id}')">
           ${svgIcono('mapa', 15)}
         </button>
-        ${p.estado !== 'CANCELADO' ? `
-          <button class="boton-icono hover:!bg-red-100 hover:text-red-700" title="Cancelar pedido" aria-label="Cancelar pedido"
+        ${puedeEditar ? `
+          <button class="px-2 py-1 rounded-md text-[11px] font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 transition"
+            onclick="abrirEditarPedido('${p.id}')">${esConductor ? 'Estado' : 'Editar'}</button>
+        ` : ''}
+        ${puedeEditar && !esConductor && p.estado !== 'CANCELADO' ? `
+          <button class="boton-icono hover:!bg-amber-100 hover:text-amber-700" title="Cancelar pedido" aria-label="Cancelar pedido"
             onclick="cancelarPedido('${p.id}')">
             ${svgIcono('cerrar', 14)}
           </button>
+        ` : ''}
+        ${puedeEliminar ? `
+          <button class="px-2 py-1 rounded-md text-[11px] font-medium bg-red-50 hover:bg-red-100 text-red-700 transition"
+            onclick="eliminarPedido('${p.id}')">Eliminar</button>
         ` : ''}
       </td>
     `;
@@ -822,21 +894,108 @@ window.cancelarPedido = async function (id) {
   }
 };
 
+window.abrirEditarPedido = function (id) {
+  const p = todosLosPedidos.find(x => x.id === id);
+  if (!p) return;
+  const esConductor = obtenerSesion()?.usuario?.rol === 'CONDUCTOR';
+
+  document.getElementById('ep-id').value = p.id;
+  document.getElementById('ep-cliente').value = p.cliente_nombre || '';
+  document.getElementById('ep-telefono').value = p.cliente_telefono || '';
+  document.getElementById('ep-distrito').value = p.distrito || 'Huancayo Cercado';
+  document.getElementById('ep-estado').value = p.estado || 'REGISTRADO';
+  document.getElementById('ep-direccion').value = p.direccion_texto || '';
+  document.getElementById('ep-inicio').value = String(p.ventana_inicio || '08:30').slice(0, 5);
+  document.getElementById('ep-fin').value = String(p.ventana_fin || '11:30').slice(0, 5);
+  document.getElementById('ep-peso').value = parseFloat(p.peso_kg || 1);
+  document.getElementById('ep-prioridad').value = String(p.prioridad || 3);
+  document.getElementById('ep-observaciones').value = p.observaciones || '';
+
+  ['ep-cliente', 'ep-telefono', 'ep-distrito', 'ep-direccion', 'ep-inicio', 'ep-fin', 'ep-peso', 'ep-prioridad']
+    .forEach(campoId => {
+      document.getElementById(campoId).disabled = esConductor;
+    });
+
+  document.getElementById('modal-editar-pedido').classList.remove('hidden');
+};
+
+async function guardarEdicionPedido(e) {
+  e.preventDefault();
+  const id = document.getElementById('ep-id').value;
+  const esConductor = obtenerSesion()?.usuario?.rol === 'CONDUCTOR';
+
+  const payload = esConductor
+    ? {
+        estado: document.getElementById('ep-estado').value,
+        observaciones: document.getElementById('ep-observaciones').value.trim(),
+      }
+    : {
+        cliente_nombre: document.getElementById('ep-cliente').value.trim(),
+        cliente_telefono: document.getElementById('ep-telefono').value.trim(),
+        distrito: document.getElementById('ep-distrito').value,
+        estado: document.getElementById('ep-estado').value,
+        direccion_texto: document.getElementById('ep-direccion').value.trim(),
+        ventana_inicio: document.getElementById('ep-inicio').value,
+        ventana_fin: document.getElementById('ep-fin').value,
+        peso_kg: parseFloat(document.getElementById('ep-peso').value),
+        prioridad: parseInt(document.getElementById('ep-prioridad').value, 10),
+        observaciones: document.getElementById('ep-observaciones').value.trim(),
+      };
+
+  try {
+    const res = await apiFetch(`${API_BASE}/pedidos/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json();
+    if (!json.ok) {
+      alert(`No se pudo actualizar el pedido: ${json.error}`);
+      return;
+    }
+    cerrarModal('modal-editar-pedido');
+    cargarEstadisticas();
+    cargarPedidos();
+  } catch (err) {
+    alert('Error al actualizar el pedido');
+  }
+}
+
+window.eliminarPedido = async function (id) {
+  if (!confirm('¿Eliminar definitivamente este pedido? Esta acción no se puede deshacer.')) return;
+  try {
+    const res = await apiFetch(`${API_BASE}/pedidos/${id}`, { method: 'DELETE' });
+    const json = await res.json();
+    if (!json.ok) {
+      alert(`No se pudo eliminar: ${json.error}`);
+      return;
+    }
+    cargarEstadisticas();
+    cargarPedidos();
+  } catch (err) {
+    alert('Error al eliminar el pedido');
+  }
+};
+
 /**
  * Carga el módulo de Gestión de Flota (US-008).
  * El administrador ve también los vehículos dados de baja y puede registrar o cambiar su estado.
  */
 const TIPOS_VEHICULO = { CAMIONETA: 'Camioneta', FURGON_MEDIANO: 'Furgón mediano', FURGON_GRANDE: 'Furgón grande' };
 
+let flotaActual = [];
+
 async function cargarFlota() {
   const lista = document.getElementById('flota-lista');
-  const admin = esAdmin();
+  const puedeEditar = tienePermiso('vehiculos', 'editar');
+  const puedeEliminar = tienePermiso('vehiculos', 'eliminar');
   lista.innerHTML = '<div class="text-center py-6 text-slate-400 col-span-full">Consultando vehículos de la flota...</div>';
 
   try {
-    const res = await apiFetch(`${API_BASE}/vehiculos${admin ? '?todos=true' : ''}`);
+    const res = await apiFetch(`${API_BASE}/vehiculos${puedeEditar ? '?todos=true' : ''}`);
     const json = await res.json();
     const vehiculos = json.data || [];
+    flotaActual = vehiculos;
 
     if (vehiculos.length === 0) {
       lista.innerHTML = '<div class="text-center py-6 text-slate-400 col-span-full">No hay vehículos registrados en la flota.</div>';
@@ -852,13 +1011,21 @@ async function cargarFlota() {
         ? '<span class="pastilla pastilla-celeste">GNV</span>'
         : '<span class="pastilla pastilla-navy">Diésel</span>';
 
-      const accionAdmin = admin ? `
-        <button class="mt-4 w-full text-xs font-medium px-3 py-2 rounded-full transition ${v.activo
-          ? 'bg-red-50 hover:bg-red-100 text-red-600'
-          : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700'}"
-          onclick="cambiarEstadoVehiculo('${v.id}', ${!v.activo})">
-          ${v.activo ? 'Dar de baja' : 'Reactivar'}
-        </button>` : '';
+      const accionAdmin = (puedeEditar || puedeEliminar) ? `
+        <div class="mt-4 flex flex-wrap gap-2">
+          ${puedeEditar ? `
+            <button class="flex-1 text-xs font-medium px-3 py-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 transition"
+              onclick="abrirEditarVehiculo('${v.id}')">Editar</button>
+            <button class="flex-1 text-xs font-medium px-3 py-2 rounded-full transition ${v.activo
+              ? 'bg-amber-50 hover:bg-amber-100 text-amber-700'
+              : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700'}"
+              onclick="cambiarEstadoVehiculo('${v.id}', ${!v.activo})">
+              ${v.activo ? 'Dar de baja' : 'Reactivar'}
+            </button>` : ''}
+          ${puedeEliminar ? `
+            <button class="text-xs font-medium px-3 py-2 rounded-full bg-red-50 hover:bg-red-100 text-red-700 transition"
+              onclick="eliminarVehiculo('${v.id}')">Eliminar</button>` : ''}
+        </div>` : '';
 
       card.innerHTML = `
         <div class="flex justify-between items-start mb-2">
@@ -959,10 +1126,92 @@ window.cambiarEstadoVehiculo = async function (id, activo) {
   }
 };
 
+window.abrirEditarVehiculo = function (id) {
+  const v = flotaActual.find(x => x.id === id);
+  if (!v) return;
+  document.getElementById('ev-id').value = v.id;
+  document.getElementById('ev-placa').value = v.placa;
+  document.getElementById('ev-tipo').value = v.tipo_vehiculo || 'FURGON_MEDIANO';
+  document.getElementById('ev-marca').value = v.marca || '';
+  document.getElementById('ev-modelo').value = v.modelo || '';
+  document.getElementById('ev-peso').value = parseFloat(v.capacidad_peso_kg);
+  document.getElementById('ev-volumen').value = parseFloat(v.capacidad_volumen_m3);
+  document.getElementById('ev-consumo').value = parseFloat(v.consumo_gal_km);
+  document.getElementById('ev-combustible').value = v.tipo_combustible || 'DIESEL';
+  document.getElementById('modal-editar-vehiculo').classList.remove('hidden');
+};
+
+async function guardarEdicionVehiculo(e) {
+  e.preventDefault();
+  const id = document.getElementById('ev-id').value;
+  try {
+    const res = await apiFetch(`${API_BASE}/vehiculos/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        placa: document.getElementById('ev-placa').value.trim(),
+        tipo_vehiculo: document.getElementById('ev-tipo').value,
+        marca: document.getElementById('ev-marca').value.trim(),
+        modelo: document.getElementById('ev-modelo').value.trim(),
+        capacidad_peso_kg: parseFloat(document.getElementById('ev-peso').value),
+        capacidad_volumen_m3: parseFloat(document.getElementById('ev-volumen').value),
+        consumo_gal_km: parseFloat(document.getElementById('ev-consumo').value),
+        tipo_combustible: document.getElementById('ev-combustible').value,
+      }),
+    });
+    const json = await res.json();
+    if (!json.ok) {
+      alert(`No se pudo actualizar el vehículo: ${json.error}`);
+      return;
+    }
+    cerrarModal('modal-editar-vehiculo');
+    await cargarFlota();
+    cargarEstadisticas();
+  } catch (err) {
+    alert('Error al actualizar el vehículo');
+  }
+}
+
+window.eliminarVehiculo = async function (id) {
+  if (!confirm('¿Eliminar definitivamente este vehículo de la flota?')) return;
+  try {
+    const res = await apiFetch(`${API_BASE}/vehiculos/${id}`, { method: 'DELETE' });
+    const json = await res.json();
+    if (!json.ok) {
+      alert(`No se pudo eliminar el vehículo: ${json.error}`);
+      return;
+    }
+    await cargarFlota();
+    cargarEstadisticas();
+  } catch (err) {
+    alert('Error al eliminar el vehículo');
+  }
+};
+
+let usuariosActuales = [];
+
+function renderizarMatrizRBAC() {
+  const tbody = document.getElementById('rbac-matriz-tbody');
+  if (!tbody) return;
+  const formato = (acciones) => (acciones && acciones.length ? acciones.join(', ') : 'Sin acceso');
+  tbody.innerHTML = Object.entries(PERMISOS_POR_ROL).map(([rol, p]) => `
+    <tr>
+      <td class="py-2.5 px-3 font-medium text-slate-900">${escaparHtml(rol)}</td>
+      <td class="py-2.5 px-3">${formato(p.dashboard)}</td>
+      <td class="py-2.5 px-3">${formato(p.pedidos)}</td>
+      <td class="py-2.5 px-3">${formato(p.vehiculos)}</td>
+      <td class="py-2.5 px-3">${formato(p.rutas)}</td>
+      <td class="py-2.5 px-3">${formato(p.usuarios)}</td>
+      <td class="py-2.5 px-3">${formato(p.auditoria)}</td>
+    </tr>
+  `).join('');
+}
+
 /**
- * Carga el módulo de Usuarios (US-010, solo administrador)
+ * Carga el módulo de Usuarios (US-007 / US-014, solo administrador)
  */
 async function cargarUsuarios() {
+  renderizarMatrizRBAC();
   const tbody = document.getElementById('usuarios-tbody');
   const miId = obtenerSesion().usuario.id;
   tbody.innerHTML = '<tr><td colspan="6" class="text-center py-8 text-slate-400">Cargando usuarios...</td></tr>';
@@ -974,29 +1223,38 @@ async function cargarUsuarios() {
       tbody.innerHTML = `<tr><td colspan="6" class="text-center py-8 text-red-500">${escaparHtml(json.error)}</td></tr>`;
       return;
     }
-    if (json.data.length === 0) {
+    usuariosActuales = json.data || [];
+    if (usuariosActuales.length === 0) {
       tbody.innerHTML = '<tr><td colspan="6" class="text-center py-8 text-slate-400">No hay usuarios registrados.</td></tr>';
       return;
     }
 
-    tbody.innerHTML = json.data.map(u => {
+    const puedeEditar = tienePermiso('usuarios', 'editar');
+    const puedeEliminar = tienePermiso('usuarios', 'eliminar');
+
+    tbody.innerHTML = usuariosActuales.map(u => {
       const esYo = u.id === miId;
-      const rolBadge = u.rol === 'ADMIN'
-        ? '<span class="pastilla pastilla-navy">Admin</span>'
-        : '<span class="pastilla pastilla-celeste">Usuario</span>';
+      const estiloRol = u.rol === 'ADMIN'
+        ? 'pastilla-navy'
+        : u.rol === 'CONDUCTOR'
+          ? 'pastilla-naranja'
+          : u.rol === 'AUDITOR'
+            ? 'pastilla-suave'
+            : 'pastilla-celeste';
+      const rolBadge = `<span class="pastilla ${estiloRol}">${escaparHtml(ETIQUETAS_ROL[u.rol] || u.rol)}</span>`;
       const estadoBadge = u.activo
         ? '<span class="text-emerald-700 font-medium">Activo</span>'
         : '<span class="text-slate-400 font-medium">Inactivo</span>';
       const acciones = esYo
         ? '<span class="text-[11px] text-slate-400 italic">Su cuenta</span>'
-        : `<button class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-2.5 py-1 rounded-md text-[11px] font-medium transition"
-             onclick="actualizarUsuario('${u.id}', { rol: '${u.rol === 'ADMIN' ? 'USUARIO' : 'ADMIN'}' })">
-             ${u.rol === 'ADMIN' ? 'Hacer usuario' : 'Hacer admin'}
-           </button>
-           <button class="${u.activo ? 'bg-red-50 hover:bg-red-100 text-red-600' : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700'} px-2.5 py-1 rounded-md text-[11px] font-medium transition"
+        : `${puedeEditar ? `<button class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-2.5 py-1 rounded-md text-[11px] font-medium transition"
+             onclick="abrirEditarUsuario('${u.id}')">Editar</button>
+           <button class="${u.activo ? 'bg-amber-50 hover:bg-amber-100 text-amber-700' : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700'} px-2.5 py-1 rounded-md text-[11px] font-medium transition"
              onclick="actualizarUsuario('${u.id}', { activo: ${!u.activo} })">
              ${u.activo ? 'Desactivar' : 'Activar'}
-           </button>`;
+           </button>` : ''}
+           ${puedeEliminar ? `<button class="bg-red-50 hover:bg-red-100 text-red-700 px-2.5 py-1 rounded-md text-[11px] font-medium transition"
+             onclick="eliminarUsuario('${u.id}')">Eliminar</button>` : ''}`;
       return `
         <tr class="hover:bg-slate-50/80 ${u.activo ? '' : 'opacity-60'}">
           <td class="py-3 px-3.5 font-medium text-slate-900">${escaparHtml(u.nombre_completo)}</td>
@@ -1009,6 +1267,101 @@ async function cargarUsuarios() {
     }).join('');
   } catch (err) {
     tbody.innerHTML = '<tr><td colspan="6" class="text-center py-8 text-red-500">Error al cargar los usuarios.</td></tr>';
+  }
+}
+
+window.abrirEditarUsuario = function (id) {
+  const u = usuariosActuales.find(x => x.id === id);
+  if (!u) return;
+  document.getElementById('eu-id').value = u.id;
+  document.getElementById('eu-nombre').value = u.nombre_completo || '';
+  document.getElementById('eu-email').value = u.email || '';
+  document.getElementById('eu-rol').value = u.rol || 'USUARIO';
+  document.getElementById('eu-password').value = '';
+  document.getElementById('modal-editar-usuario').classList.remove('hidden');
+};
+
+async function guardarEdicionUsuario(e) {
+  e.preventDefault();
+  const id = document.getElementById('eu-id').value;
+  const payload = {
+    nombre_completo: document.getElementById('eu-nombre').value.trim(),
+    email: document.getElementById('eu-email').value.trim(),
+    rol: document.getElementById('eu-rol').value,
+  };
+  const passwordNueva = document.getElementById('eu-password').value;
+  if (passwordNueva) payload.password = passwordNueva;
+
+  try {
+    const res = await apiFetch(`${API_BASE}/usuarios/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json();
+    if (!json.ok) {
+      alert(`No se pudo actualizar el usuario: ${json.error}`);
+      return;
+    }
+    cerrarModal('modal-editar-usuario');
+    await cargarUsuarios();
+  } catch (err) {
+    alert('Error al actualizar el usuario');
+  }
+}
+
+window.eliminarUsuario = async function (id) {
+  if (!confirm('¿Eliminar definitivamente esta cuenta de usuario?')) return;
+  try {
+    const res = await apiFetch(`${API_BASE}/usuarios/${id}`, { method: 'DELETE' });
+    const json = await res.json();
+    if (!json.ok) {
+      alert(`No se pudo eliminar el usuario: ${json.error}`);
+      return;
+    }
+    await cargarUsuarios();
+  } catch (err) {
+    alert('Error al eliminar el usuario');
+  }
+};
+
+async function cargarAuditoria() {
+  const tbody = document.getElementById('auditoria-tbody');
+  if (!tbody) return;
+  const resultado = document.getElementById('filtro-audit-resultado')?.value || '';
+  tbody.innerHTML = '<tr><td colspan="6" class="text-center py-8 text-slate-400">Cargando registros de auditoría...</td></tr>';
+
+  try {
+    const qs = resultado ? `?resultado=${encodeURIComponent(resultado)}&limit=50` : '?limit=50';
+    const res = await apiFetch(`${API_BASE}/auditoria${qs}`);
+    const json = await res.json();
+    if (!json.ok) {
+      tbody.innerHTML = `<tr><td colspan="6" class="text-center py-8 text-red-500">${escaparHtml(json.error)}</td></tr>`;
+      return;
+    }
+    const rows = json.data || [];
+    if (rows.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="6" class="text-center py-8 text-slate-400">Sin eventos registrados aún.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = rows.map(r => {
+      const badge = r.resultado === 'EXITO'
+        ? '<span class="pastilla pastilla-celeste">Éxito</span>'
+        : r.resultado === 'BLOQUEADO'
+          ? '<span class="pastilla pastilla-naranja">Bloqueado</span>'
+          : '<span class="pastilla pastilla-gris">Fallo</span>';
+      return `
+        <tr class="hover:bg-slate-50/80">
+          <td class="py-2.5 px-3 font-mono text-[11px]">${escaparHtml(new Date(r.created_at).toISOString().replace('T', ' ').slice(0, 19))} UTC</td>
+          <td class="py-2.5 px-3 font-medium text-slate-900">${escaparHtml(r.evento)}</td>
+          <td class="py-2.5 px-3">${escaparHtml(r.recurso)}</td>
+          <td class="py-2.5 px-3">${escaparHtml(r.usuario_email || r.usuario_id || 'Anónimo')}</td>
+          <td class="py-2.5 px-3 font-mono">${escaparHtml(r.ip_origen || '--')}</td>
+          <td class="py-2.5 px-3">${badge}</td>
+        </tr>`;
+    }).join('');
+  } catch (err) {
+    tbody.innerHTML = '<tr><td colspan="6" class="text-center py-8 text-red-500">Error al cargar los registros de auditoría.</td></tr>';
   }
 }
 
